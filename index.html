@@ -95,13 +95,13 @@ function mergeIn(docs){
  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
  return ch||sc}
 function pushSoon(){if(!READY)return;clearTimeout(pushT);pushT=setTimeout(pushNow,1200)}
-async function pushNow(){if(GH){if(READY)return ghPush();return}if(!READY||!DB)return;if(pushing){pushSoon();return}pushing=true;
+async function pushNow(){if(SBON()){if(READY&&SBS)return sbPush();return}if(GH){if(READY)return ghPush();return}if(!READY||!DB)return;if(pushing){pushSoon();return}pushing=true;
  try{const d=allDocs();for(const k in d){const j=JSON.stringify(d[k]);if(LAST[k]===j)continue;await DB.doc("data/users/"+UID+"/"+k).set(d[k]);LAST[k]=j}
   setSync("☁ 계정에 저장됨 · "+new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})+" · 다른 PC에서도 같은 계정으로 열면 이어서 풀 수 있어요")}
  catch(e){setSync(e&&e.code==="quota_exceeded"?"⚠ 저장 공간이 가득 찼습니다 — 이 브라우저에만 저장 중":"⚠ 계정 저장 실패 — 이 브라우저에만 저장 중 (잠시 후 다시 시도)");if(!(e&&(e.code==="invalid_argument"||e.code==="revoked")))setTimeout(pushSoon,8000)}
  pushing=false}
 async function initSync(){
- try{if(!window.claude||!claude.use){await initGist();return}
+ try{if(!window.claude||!claude.use){if(SBON()){await initSB();return}await initGist();return}
   const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
   const uid=user?await user.id():null;
   if(!db||!uid){setSync("로그인되어 있지 않아 이 브라우저에만 저장합니다 (claude.ai에 로그인하면 계정에 저장됩니다)");return}
@@ -137,13 +137,83 @@ async function initGist(){const t=localStorage.getItem(GHK);if(!t){setSync("이 
  try{GHID=await ghFind();READY=true;await ghPush();return !!GH}
  catch(e){READY=false;ghFail(e);return false}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&GH&&READY)ghPush()});
-window.addEventListener("pagehide",()=>{if(READY&&!GH)pushNow()});
+/* ---------- 회원가입·로그인 동기화 (Supabase, claude.ai 밖 사이트용) ---------- */
+const SB_URL="https://wjrzfixautexgykikcry.supabase.co",SB_KEY="sb_publishable_Vk6pRKe1ra7-sYmyrviSyg_fCicE81b",SBK="sanan-sb-session";
+let SBS=null,sbRefreshing=null,sbPollT=null;
+const SBON=()=>!!(SB_URL&&SB_KEY)&&!(window.claude&&claude.use);
+async function sbAuth(path,body,token){const h={apikey:SB_KEY,"Content-Type":"application/json"};if(token)h.Authorization="Bearer "+token;const r=await fetch(SB_URL+"/auth/v1/"+path,{method:"POST",headers:h,body:JSON.stringify(body||{})});const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}if(!r.ok)throw new Error((j&&(j.msg||j.error_description||j.message||j.error))||("HTTP "+r.status));return j}
+function sbToSession(j){return {access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||(Math.floor(Date.now()/1000)+(+j.expires_in||3600)),user:{id:j.user.id,email:j.user.email}}}
+function sbWrite(s){SBS=s;try{s?localStorage.setItem(SBK,JSON.stringify(s)):localStorage.removeItem(SBK)}catch(e){}}
+function sbFresh(){if(!SBS)return Promise.reject(new Error("no session"));if(SBS.expires_at-60>Date.now()/1000)return Promise.resolve(SBS);
+ if(!sbRefreshing)sbRefreshing=sbAuth("token?grant_type=refresh_token",{refresh_token:SBS.refresh_token}).then(j=>{sbWrite(sbToSession(j));sbRefreshing=null;return SBS},e=>{sbRefreshing=null;if(!(e instanceof TypeError))e.auth=true;throw e});
+ return sbRefreshing}
+async function sbRest(method,query,body,prefer){const s=await sbFresh();const h={apikey:SB_KEY,Authorization:"Bearer "+s.access_token,"Content-Type":"application/json"};if(prefer)h.Prefer=prefer;
+ const r=await fetch(SB_URL+"/rest/v1/exam_state"+query,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:"no-store"});
+ if(r.status===401){const e=new Error("auth");e.auth=true;throw e}
+ const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+ if(!r.ok){const e=new Error((j&&j.message)||("HTTP "+r.status));e.status=r.status;e.code=j&&j.code;throw e}return j}
+async function sbPull(){const rows=await sbRest("GET","?select=data&user_id=eq."+SBS.user.id);return rows&&rows[0]&&rows[0].data||{}}
+async function sbPush(){if(!SBS)return;if(pushing){pushSoon();return}pushing=true;
+ try{const ch=mergeIn(await sbPull());const j=JSON.stringify(allDocs());
+  if(LAST.sb!==j){await sbRest("POST","?on_conflict=user_id",{user_id:SBS.user.id,data:JSON.parse(j),updated_at:new Date().toISOString()},"resolution=merge-duplicates,return=minimal");LAST.sb=j}
+  if(ch&&$("homeview"))home();
+  setSync("☁ "+SBS.user.email+" 계정에 저장됨 · "+new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})+" · 다른 PC·휴대폰에서도 로그인하면 이어서 풀 수 있어요")}
+ catch(e){if(e.auth){pushing=false;sbLogout("로그인이 만료되었습니다. 다시 로그인해 주세요.");return}
+  if(e.code==="PGRST205"||e.status===404)setSync("⚠ 계정 저장소(exam_state 표)가 아직 준비되지 않았습니다 — 이 브라우저에만 저장 중");
+  else{setSync("⚠ 계정 저장 실패(인터넷 확인) — 이 브라우저에만 저장 중, 연결되면 자동으로 다시 저장합니다");setTimeout(pushSoon,15000)}}
+ pushing=false}
+async function sbStart(){READY=true;LAST={};setSync("☁ 계정 기록 불러오는 중…");if($("homeview"))home();await sbPush();if($("homeview"))home();
+ if(!sbPollT){sbPollT=setInterval(()=>{if(READY&&SBS&&!pushing&&!document.hidden)sbPush()},30000);document.addEventListener("visibilitychange",()=>{if(READY&&SBS)sbPush()})}}
+function sbLogout(msg){const tk=SBS&&SBS.access_token;if(tk)sbAuth("logout",{},tk).catch(()=>{});sbWrite(null);READY=false;LAST={};
+ /* 계정에 저장된 기록은 남기고, 이 브라우저의 기록만 비워 다른 사람이 로그인해도 섞이지 않게 한다 */
+ S={st:{},bm:{},memo:{},hist:[],cfg:{shuffle:false}};SS=null;SSU=0;try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.removeItem(SKEY);localStorage.removeItem('sanan-ssu')}catch(e){}
+ setSync("로그아웃됨 · 로그인하지 않으면 이 브라우저에만 저장됩니다");home();if(msg)toast(msg)}
+async function sbFromHash(){const h=location.hash||"";if(!/access_token=|error_description=/.test(h))return null;const q=new URLSearchParams(h.slice(1));
+ try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+ if(q.get("error_description")){toast("인증 링크 오류: "+q.get("error_description"));return null}
+ const at=q.get("access_token");const r=await fetch(SB_URL+"/auth/v1/user",{headers:{apikey:SB_KEY,Authorization:"Bearer "+at}});if(!r.ok)return null;const u=await r.json();
+ toast("이메일 인증이 완료되어 로그인되었습니다.");
+ return {access_token:at,refresh_token:q.get("refresh_token"),expires_at:+q.get("expires_at")||(Math.floor(Date.now()/1000)+(+q.get("expires_in")||3600)),user:{id:u.id,email:u.email}}}
+async function initSB(){
+ try{const s=await sbFromHash();if(s)sbWrite(s)}catch(e){}
+ try{SBS=JSON.parse(localStorage.getItem(SBK)||"null")}catch(e){SBS=null}
+ if(!SBS){setSync("로그인하지 않아 이 브라우저에만 저장 중 · 로그인하면 PC·휴대폰 어디서나 기록이 이어집니다");if($("homeview"))home();return}
+ try{await sbFresh();await sbStart()}catch(e){if(e instanceof TypeError){await sbStart()}else{sbWrite(null);setSync("다시 로그인해 주세요 · 지금은 이 브라우저에만 저장 중");if($("homeview"))home()}}}
+function authBtn(){if(!SBON())return "";return SBS?`<div class="sub" style="margin:-2px 0 8px">👤 ${esc(SBS.user.email)} <button class="btn sm" id="sbout">로그아웃</button></div>`:`<div style="margin:0 0 8px"><button class="btn p" id="sbin">로그인 / 회원가입</button> <span class="sub">로그인하면 PC·휴대폰 어디서나 기록이 이어집니다</span></div>`}
+function sbErr(e){const m=String(e&&e.message||e);
+ if(/invalid login credentials/i.test(m))return "이메일 또는 비밀번호가 맞지 않습니다.";
+ if(/email not confirmed/i.test(m))return "이메일 인증이 아직입니다. 가입할 때 받은 메일의 링크를 먼저 눌러 주세요.";
+ if(/already registered|already been registered|user already exists/i.test(m))return "이미 가입된 이메일입니다. 로그인해 주세요.";
+ if(/rate limit|too many|security purposes/i.test(m))return "요청이 너무 잦습니다. 잠시 뒤에 다시 시도해 주세요.";
+ if(/password should be|weak password|at least/i.test(m))return "비밀번호가 너무 짧거나 쉽습니다. 6자 이상으로 더 복잡하게 만들어 주세요.";
+ if(/invalid.*email|email.*invalid|unable to validate email/i.test(m))return "이메일 형식을 확인해 주세요.";
+ if(e instanceof TypeError||/failed to fetch|networkerror/i.test(m))return "인터넷 연결을 확인해 주세요.";
+ return m}
+function sbForm(){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99;display:flex;align-items:center;justify-content:center;padding:20px';
+ o.innerHTML=`<form class="card" style="max-width:360px;width:100%;margin:0" autocomplete="on"><b>로그인 / 회원가입</b><div class="sub" style="margin:4px 0 8px">처음이면 이메일과 비밀번호(6자 이상)를 정해 ‘회원가입’을 누르세요. 확인 메일의 링크를 누르면 가입이 끝납니다.</div>
+ <input type="email" name="email" placeholder="이메일" autocomplete="username" required style="width:100%;font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px;margin-bottom:6px">
+ <input type="password" name="pw" placeholder="비밀번호" autocomplete="current-password" required style="margin-bottom:6px">
+ <div class="sub" id="sbmsg" style="min-height:1.2em;margin-bottom:6px"></div>
+ <div class="row"><button type="button" class="btn" id="sbx">닫기</button><span class="sp"></span><button type="button" class="btn" id="sbup">회원가입</button><button type="submit" class="btn p" id="sbgo">로그인</button></div></form>`;
+ document.body.appendChild(o);const f=o.querySelector('form'),msg=o.querySelector('#sbmsg');f.elements.email.focus();
+ const busy=b=>o.querySelectorAll('button').forEach(x=>x.disabled=b);
+ const say=(t,ok)=>{msg.textContent=t;msg.style.color=ok?"var(--ac)":"#c0392b"};
+ o.querySelector('#sbx').onclick=()=>o.remove();
+ f.onsubmit=async ev=>{ev.preventDefault();const em=f.elements.email.value.trim(),pw=f.elements.pw.value;if(!em||!pw)return;busy(true);say("로그인 중…",true);
+  try{const j=await sbAuth("token?grant_type=password",{email:em,password:pw});sbWrite(sbToSession(j));o.remove();toast("로그인했습니다.");await sbStart()}catch(e){say(sbErr(e));busy(false)}};
+ o.querySelector('#sbup').onclick=async()=>{const em=f.elements.email.value.trim(),pw=f.elements.pw.value;if(!em||!pw){say("이메일과 비밀번호를 입력해 주세요.");return}if(pw.length<6){say("비밀번호는 6자 이상이어야 합니다.");return}busy(true);say("가입 중…",true);
+  try{const j=await sbAuth("signup?redirect_to="+encodeURIComponent(location.origin+location.pathname),{email:em,password:pw});
+   if(j&&j.access_token){sbWrite(sbToSession(j));o.remove();toast("가입하고 로그인했습니다.");await sbStart();return}
+   const u=(j&&j.user)||j;if(u&&Array.isArray(u.identities)&&!u.identities.length){say("이미 가입된 이메일입니다. 로그인해 주세요.");busy(false);return}
+   say("확인 메일을 보냈습니다. 메일함(스팸함 포함)에서 링크를 누르면 가입이 끝나고 자동으로 로그인됩니다.",true);busy(false)}catch(e){say(sbErr(e));busy(false)}}}
+document.addEventListener("click",e=>{const id=e.target&&e.target.id;if(id==="sbin")sbForm();else if(id==="sbout")ask("로그아웃할까요? 계정에 저장된 기록은 그대로 남고, 다시 로그인하면 불러옵니다.",()=>sbLogout(""),"로그아웃")});
+window.addEventListener("pagehide",()=>{if(READY&&!GH&&!SBON())pushNow()});
 /* ---------- home ---------- */
 function home(){clearInterval(timer);
  SS=SS&&SS.ids&&!SS.done?SS:null;
  const dn=doneIds(),wr=wrongIds();let R=0,W=0;dn.forEach(i=>{R+=S.st[i][0];W+=S.st[i][1]});
  const bm=Object.keys(S.bm).filter(i=>BYID[i]);
- let h=`<span id="homeview"></span><h1>산업안전기사 필기 기출 프로그램</h1><div id="sync" class="sub" style="margin:-4px 0 6px">${esc(SYNC)}</div><div class="sub">6과목 · 기출 ${Q.length.toLocaleString()}문제(중복 제거) · ${Object.keys(EXAMS).length}개 회차 · 푼 문제 ${dn.length} · 누적 정답률 ${pct(R,R+W)}%</div>`;
+ let h=`<span id="homeview"></span><h1>산업안전기사 필기 기출 프로그램</h1><div id="sync" class="sub" style="margin:-4px 0 6px">${esc(SYNC)}</div>${authBtn()}<div class="sub">6과목 · 기출 ${Q.length.toLocaleString()}문제(중복 제거) · ${Object.keys(EXAMS).length}개 회차 · 푼 문제 ${dn.length} · 누적 정답률 ${pct(R,R+W)}%</div>`;
  if(SS)h+=`<div class="card"><b>진행 중인 시험·연습이 있습니다</b> <span class="sub">${esc(SS.title)} (${Object.keys(SS.ans).length}/${SS.ids.length})</span><br><button class="btn p" id="resume">이어서 풀기</button><button class="btn sm" id="dropss">버리기</button></div>`;
  h+=`<h2>시험 모드</h2><div class="grid"><div class="card"><b>6과목 전체 모의시험</b><div class="sub">과목당 20문제 × 6 = 120문제 · 180분 · 제출 후 채점<br>합격: 평균 60점 이상 + 과목별 40점 이상(과락 없음)</div><button class="btn p" id="full">시작</button> <button class="btn sm" id="fullnew">안 푼 문제 위주</button></div>
  <div class="card"><b>회차별 실전 풀이</b><div class="sub">실제 출제된 회차를 120문제 그대로</div><select id="exsel">${Object.keys(EXAMS).sort().reverse().map(k=>`<option value="${k}">${esc(EXAMS[k].name)} (${EXAMS[k].ids.length}문제)</option>`).join("")}</select><button class="btn p" id="exgo" style="margin-top:6px">시작</button></div></div>`;
@@ -326,14 +396,14 @@ function stats(){let h=`<div class="row"><button class="btn sm" id="back">← �
  tp.sort((a,b)=>b[2]/(b[1]+b[2])-a[2]/(a[1]+a[2]));
  h+=`<div class="card"><b>약점 주제 (오답률 높은 순)</b>${tp.length?`<table>${tp.slice(0,10).map(([t,r,w])=>`<tr><td>${esc(TOPIC[t].title)}</td><td>오답률 ${pct(w,r+w)}% (${w}/${r+w})</td><td><button class="btn sm" data-tp="${t}">연습</button></td></tr>`).join("")}</table>`:`<div class="sub">문제를 어느 정도 풀면 (주제당 3회 이상) 약점이 표시됩니다.</div>`}</div>`;
  h+=`<div class="card"><b>최근 시험·연습 기록</b>${S.hist.length?`<table>${S.hist.slice(0,15).map(x=>`<tr><td>${new Date(x.d).toLocaleDateString("ko-KR")}</td><td>${esc(x.t)}</td><td>${x.r}/${x.n} (${Math.round(x.r/x.n*100)}점)</td></tr>`).join("")}</table>`:`<div class="sub">기록이 없습니다.</div>`}</div>`;
- h+=`${window.claude&&claude.use?"":`<div class="card"><b>기기 간 동기화 (GitHub)</b>${GH?`<div class="sub">연결됨 — 풀이 기록·북마크·메모가 내 GitHub 비공개 Gist에 자동 저장됩니다. 다른 PC·휴대폰에서도 같은 방법으로 연결하면 기록이 합쳐집니다.</div><button class="btn sm" id="ghsync">지금 동기화</button> <button class="btn sm" id="ghoff">이 브라우저 연결 해제</button>`:`<div class="sub">GitHub 토큰을 기기마다 한 번만 넣으면 PC·휴대폰 어디서 열어도 기록이 이어집니다. 토큰은 이 브라우저에만 저장되고 GitHub 외 다른 곳으로 보내지지 않습니다.<br>① 아래 버튼으로 GitHub 토큰 화면을 열고, 권한은 <b>gist</b>만 체크된 그대로 맨 아래 <b>Generate token</b>을 누릅니다.<br>② 생성된 토큰(ghp_로 시작)을 복사해 아래 칸에 붙여 넣고 ‘연결’을 누릅니다.</div><a class="btn" href="https://github.com/settings/tokens/new?scopes=gist&description=safety-exam-sync" target="_blank" rel="noopener">① 토큰 만들기</a><input id="ghtok" type="password" autocomplete="off" placeholder="② 토큰(ghp_…)을 붙여 넣기" style="margin-top:6px"><button class="btn p" id="ghon" style="margin-top:6px">연결</button>`}</div>`}<div class="card"><b>백업 / 복원</b><div class="sub">브라우저 저장소가 지워질 수 있으니 가끔 백업하세요.</div><button class="btn" id="exp">백업 코드 복사</button><button class="btn" id="imp">복원</button><textarea id="bk" rows="3" placeholder="복원할 백업 코드를 여기에 붙여 넣으세요"></textarea><button class="btn sm" id="reset" style="margin-top:6px">기록 전체 초기화</button></div>`;
+ h+=`${window.claude&&claude.use||SBON()?"":`<div class="card"><b>기기 간 동기화 (GitHub)</b>${GH?`<div class="sub">연결됨 — 풀이 기록·북마크·메모가 내 GitHub 비공개 Gist에 자동 저장됩니다. 다른 PC·휴대폰에서도 같은 방법으로 연결하면 기록이 합쳐집니다.</div><button class="btn sm" id="ghsync">지금 동기화</button> <button class="btn sm" id="ghoff">이 브라우저 연결 해제</button>`:`<div class="sub">GitHub 토큰을 기기마다 한 번만 넣으면 PC·휴대폰 어디서 열어도 기록이 이어집니다. 토큰은 이 브라우저에만 저장되고 GitHub 외 다른 곳으로 보내지지 않습니다.<br>① 아래 버튼으로 GitHub 토큰 화면을 열고, 권한은 <b>gist</b>만 체크된 그대로 맨 아래 <b>Generate token</b>을 누릅니다.<br>② 생성된 토큰(ghp_로 시작)을 복사해 아래 칸에 붙여 넣고 ‘연결’을 누릅니다.</div><a class="btn" href="https://github.com/settings/tokens/new?scopes=gist&description=safety-exam-sync" target="_blank" rel="noopener">① 토큰 만들기</a><input id="ghtok" type="password" autocomplete="off" placeholder="② 토큰(ghp_…)을 붙여 넣기" style="margin-top:6px"><button class="btn p" id="ghon" style="margin-top:6px">연결</button>`}</div>`}<div class="card"><b>백업 / 복원</b><div class="sub">브라우저 저장소가 지워질 수 있으니 가끔 백업하세요.</div><button class="btn" id="exp">백업 코드 복사</button><button class="btn" id="imp">복원</button><textarea id="bk" rows="3" placeholder="복원할 백업 코드를 여기에 붙여 넣으세요"></textarea><button class="btn sm" id="reset" style="margin-top:6px">기록 전체 초기화</button></div>`;
  app.innerHTML=h;$("back").onclick=home;
  app.querySelectorAll("[data-tp]").forEach(b=>b.onclick=()=>begin({title:"약점 주제 · "+TOPIC[b.dataset.tp].title,ids:shuffle(Q.filter(q=>q.t&&q.t.includes(b.dataset.tp)).map(q=>q.i)).slice(0,30),exam:false}));
  const gb=$("ghon");if(gb)gb.onclick=async()=>{const t=$("ghtok").value.trim();if(!t){toast("토큰을 붙여 넣어 주세요.");return}localStorage.setItem(GHK,t);gb.disabled=true;gb.textContent="연결 중…";const ok=await initGist();toast(ok?"GitHub 동기화를 켰습니다.":"연결하지 못했습니다. 토큰을 확인해 주세요.");stats()};
  const gs=$("ghsync");if(gs)gs.onclick=async()=>{gs.disabled=true;await ghPush();toast(SYNC);stats()};
  const go=$("ghoff");if(go)go.onclick=()=>ask("이 브라우저의 GitHub 연결만 해제합니다. GitHub에 저장된 기록과 이 브라우저의 기록은 그대로 남습니다.",()=>{localStorage.removeItem(GHK);localStorage.removeItem(GHG);GH=null;GHID=null;READY=false;LAST={};setSync("이 브라우저에만 저장 중 · 통계 화면에서 ‘기기 간 동기화’를 켜면 PC·휴대폰 기록이 이어집니다");stats()},"해제");
  $("exp").onclick=()=>{const t=JSON.stringify(S);$("bk").value=t;$("bk").select();try{navigator.clipboard.writeText(t).then(()=>toast("복사했습니다. 메모장 등에 보관하세요."),()=>toast("아래 칸의 내용을 직접 복사하세요."))}catch(e){toast("아래 칸의 내용을 직접 복사하세요.")}};
- $("imp").onclick=()=>{try{const o=JSON.parse($("bk").value);if(!o.st)throw 0;S=Object.assign({st:{},bm:{},memo:{},hist:[],cfg:{}},o);S.mu=Date.now();const nw=Date.now();for(const k in S.st)S.st[k][3]=Math.max(S.st[k][3]||0,nw);save();toast("복원했습니다.");stats()}catch(e){toast("백업 코드가 올바르지 않습니다.")}};
+ $("imp").onclick=()=>{try{const o=JSON.parse($("bk").value);if(!o.st&&(o.meta||o.st1)){mergeIn(o);S.mu=Date.now();save();toast("복원했습니다.");stats();return}if(!o.st)throw 0;S=Object.assign({st:{},bm:{},memo:{},hist:[],cfg:{}},o);S.mu=Date.now();const nw=Date.now();for(const k in S.st)S.st[k][3]=Math.max(S.st[k][3]||0,nw);save();toast("복원했습니다.");stats()}catch(e){toast("백업 코드가 올바르지 않습니다.")}};
  $("reset").onclick=()=>ask("모든 풀이 기록·북마크·메모를 지웁니다. 계속할까요?",()=>{S={st:{},bm:{},memo:{},hist:[],cfg:{shuffle:false},ra:Date.now(),mu:Date.now()};SS=null;saveSS();save();home()},"초기화")}
 home();initSync();
 </script></body></html>
