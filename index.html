@@ -26,7 +26,7 @@ h1{font-size:21px;margin:6px 0 2px}h2{font-size:16px;margin:22px 0 8px}.sub{colo
 .dots{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}.dots span{width:26px;height:26px;border-radius:6px;border:1px solid var(--bd);font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .dots .d{background:var(--acb)}.dots .c{outline:2px solid var(--ac)}.dots .k{background:var(--okb)}.dots .x{background:var(--ngb)}
 details{margin:6px 0}summary{cursor:pointer;font-weight:600}
-textarea,input[type=text],select{width:100%;font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px}
+textarea,input[type=text],input[type=password],select{width:100%;font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px}
 .score{font-size:34px;font-weight:700}.ok{color:var(--ok)}.ng{color:var(--ng)}
 label.ck{display:inline-block;margin:3px 12px 3px 0}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}
@@ -95,13 +95,13 @@ function mergeIn(docs){
  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
  return ch||sc}
 function pushSoon(){if(!READY)return;clearTimeout(pushT);pushT=setTimeout(pushNow,1200)}
-async function pushNow(){if(!READY||!DB)return;if(pushing){pushSoon();return}pushing=true;
+async function pushNow(){if(GH){if(READY)return ghPush();return}if(!READY||!DB)return;if(pushing){pushSoon();return}pushing=true;
  try{const d=allDocs();for(const k in d){const j=JSON.stringify(d[k]);if(LAST[k]===j)continue;await DB.doc("data/users/"+UID+"/"+k).set(d[k]);LAST[k]=j}
   setSync("☁ 계정에 저장됨 · "+new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})+" · 다른 PC에서도 같은 계정으로 열면 이어서 풀 수 있어요")}
  catch(e){setSync(e&&e.code==="quota_exceeded"?"⚠ 저장 공간이 가득 찼습니다 — 이 브라우저에만 저장 중":"⚠ 계정 저장 실패 — 이 브라우저에만 저장 중 (잠시 후 다시 시도)");if(!(e&&(e.code==="invalid_argument"||e.code==="revoked")))setTimeout(pushSoon,8000)}
  pushing=false}
 async function initSync(){
- try{if(!window.claude||!claude.use){setSync("이 화면에서는 계정 동기화를 쓸 수 없어 이 브라우저에만 저장합니다");return}
+ try{if(!window.claude||!claude.use){await initGist();return}
   const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
   const uid=user?await user.id():null;
   if(!db||!uid){setSync("로그인되어 있지 않아 이 브라우저에만 저장합니다 (claude.ai에 로그인하면 계정에 저장됩니다)");return}
@@ -116,7 +116,28 @@ async function initSync(){
    if(ch&&$("homeview"))home()
   },e=>{clearTimeout(to);setSync("⚠ 계정 동기화가 끊겼습니다 — 이 브라우저에만 저장 중 (새로고침하면 다시 연결)");READY=false})
  }catch(e){setSync("계정 동기화를 시작하지 못해 이 브라우저에만 저장합니다")}}
-window.addEventListener("pagehide",()=>{if(READY)pushNow()});
+/* ---------- GitHub Gist 동기화 (claude.ai 밖 사이트용) ---------- */
+const GHK="sanan-gh-token",GHG="sanan-gh-gist",GHF="safety-exam-sync.json";
+let GH=null,GHID=null;
+async function ghApi(p,o){o=o||{};const r=await fetch("https://api.github.com"+p,Object.assign({},o,{cache:"no-store",headers:{Authorization:"Bearer "+GH,Accept:"application/vnd.github+json","Content-Type":"application/json"}}));if(!r.ok){const e=new Error("gh "+r.status);e.status=r.status;throw e}return r.status===204?null:r.json()}
+async function ghFind(){let id=localStorage.getItem(GHG);if(id){try{await ghApi("/gists/"+id);return id}catch(e){if(e.status!==404)throw e;id=null}}
+ for(let p=1;p<=10&&!id;p++){const l=await ghApi("/gists?per_page=100&page="+p);const g=l.find(x=>x.files&&x.files[GHF]);if(g)id=g.id;if(l.length<100)break}
+ if(!id){const g=await ghApi("/gists",{method:"POST",body:JSON.stringify({description:"산업안전기사 기출 프로그램 풀이 기록 (자동 동기화)",public:false,files:{[GHF]:{content:JSON.stringify(allDocs())}}})});id=g.id}
+ localStorage.setItem(GHG,id);return id}
+async function ghPull(){const g=await ghApi("/gists/"+GHID);const f=g.files&&g.files[GHF];if(!f)return {};let c=f.content;if(f.truncated)c=await (await fetch(f.raw_url,{cache:"no-store"})).text();try{return JSON.parse(c)||{}}catch(e){return {}}}
+function ghFail(e){if(e&&(e.status===401||e.status===403)){localStorage.removeItem(GHK);GH=null;READY=false;setSync("⚠ GitHub 토큰이 올바르지 않거나 만료되었습니다 — 통계 화면에서 다시 연결하세요 (지금은 이 브라우저에만 저장 중)")}else{setSync("⚠ GitHub 저장 실패 — 이 브라우저에만 저장 중 (잠시 후 다시 시도)");setTimeout(pushSoon,15000)}}
+async function ghPush(){if(pushing){pushSoon();return}pushing=true;
+ try{const ch=mergeIn(await ghPull());const j=JSON.stringify(allDocs());if(LAST.gh!==j){await ghApi("/gists/"+GHID,{method:"PATCH",body:JSON.stringify({files:{[GHF]:{content:j}}})});LAST.gh=j}
+  if(ch&&$("homeview"))home();
+  setSync("☁ GitHub에 저장됨 · "+new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})+" · 다른 PC·휴대폰에서도 연동을 켜면 이어서 풀 수 있어요")}
+ catch(e){ghFail(e)}
+ pushing=false}
+async function initGist(){const t=localStorage.getItem(GHK);if(!t){setSync("이 브라우저에만 저장 중 · 통계 화면에서 ‘기기 간 동기화’를 켜면 PC·휴대폰 기록이 이어집니다");return false}
+ GH=t;setSync("☁ GitHub 동기화 연결 중…");
+ try{GHID=await ghFind();READY=true;await ghPush();return !!GH}
+ catch(e){READY=false;ghFail(e);return false}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&GH&&READY)ghPush()});
+window.addEventListener("pagehide",()=>{if(READY&&!GH)pushNow()});
 /* ---------- home ---------- */
 function home(){clearInterval(timer);
  SS=SS&&SS.ids&&!SS.done?SS:null;
@@ -305,9 +326,12 @@ function stats(){let h=`<div class="row"><button class="btn sm" id="back">← �
  tp.sort((a,b)=>b[2]/(b[1]+b[2])-a[2]/(a[1]+a[2]));
  h+=`<div class="card"><b>약점 주제 (오답률 높은 순)</b>${tp.length?`<table>${tp.slice(0,10).map(([t,r,w])=>`<tr><td>${esc(TOPIC[t].title)}</td><td>오답률 ${pct(w,r+w)}% (${w}/${r+w})</td><td><button class="btn sm" data-tp="${t}">연습</button></td></tr>`).join("")}</table>`:`<div class="sub">문제를 어느 정도 풀면 (주제당 3회 이상) 약점이 표시됩니다.</div>`}</div>`;
  h+=`<div class="card"><b>최근 시험·연습 기록</b>${S.hist.length?`<table>${S.hist.slice(0,15).map(x=>`<tr><td>${new Date(x.d).toLocaleDateString("ko-KR")}</td><td>${esc(x.t)}</td><td>${x.r}/${x.n} (${Math.round(x.r/x.n*100)}점)</td></tr>`).join("")}</table>`:`<div class="sub">기록이 없습니다.</div>`}</div>`;
- h+=`<div class="card"><b>백업 / 복원</b><div class="sub">브라우저 저장소가 지워질 수 있으니 가끔 백업하세요.</div><button class="btn" id="exp">백업 코드 복사</button><button class="btn" id="imp">복원</button><textarea id="bk" rows="3" placeholder="복원할 백업 코드를 여기에 붙여 넣으세요"></textarea><button class="btn sm" id="reset" style="margin-top:6px">기록 전체 초기화</button></div>`;
+ h+=`${window.claude&&claude.use?"":`<div class="card"><b>기기 간 동기화 (GitHub)</b>${GH?`<div class="sub">연결됨 — 풀이 기록·북마크·메모가 내 GitHub 비공개 Gist에 자동 저장됩니다. 다른 PC·휴대폰에서도 같은 방법으로 연결하면 기록이 합쳐집니다.</div><button class="btn sm" id="ghsync">지금 동기화</button> <button class="btn sm" id="ghoff">이 브라우저 연결 해제</button>`:`<div class="sub">GitHub 토큰을 기기마다 한 번만 넣으면 PC·휴대폰 어디서 열어도 기록이 이어집니다. 토큰은 이 브라우저에만 저장되고 GitHub 외 다른 곳으로 보내지지 않습니다.<br>① 아래 버튼으로 GitHub 토큰 화면을 열고, 권한은 <b>gist</b>만 체크된 그대로 맨 아래 <b>Generate token</b>을 누릅니다.<br>② 생성된 토큰(ghp_로 시작)을 복사해 아래 칸에 붙여 넣고 ‘연결’을 누릅니다.</div><a class="btn" href="https://github.com/settings/tokens/new?scopes=gist&description=safety-exam-sync" target="_blank" rel="noopener">① 토큰 만들기</a><input id="ghtok" type="password" autocomplete="off" placeholder="② 토큰(ghp_…)을 붙여 넣기" style="margin-top:6px"><button class="btn p" id="ghon" style="margin-top:6px">연결</button>`}</div>`}<div class="card"><b>백업 / 복원</b><div class="sub">브라우저 저장소가 지워질 수 있으니 가끔 백업하세요.</div><button class="btn" id="exp">백업 코드 복사</button><button class="btn" id="imp">복원</button><textarea id="bk" rows="3" placeholder="복원할 백업 코드를 여기에 붙여 넣으세요"></textarea><button class="btn sm" id="reset" style="margin-top:6px">기록 전체 초기화</button></div>`;
  app.innerHTML=h;$("back").onclick=home;
  app.querySelectorAll("[data-tp]").forEach(b=>b.onclick=()=>begin({title:"약점 주제 · "+TOPIC[b.dataset.tp].title,ids:shuffle(Q.filter(q=>q.t&&q.t.includes(b.dataset.tp)).map(q=>q.i)).slice(0,30),exam:false}));
+ const gb=$("ghon");if(gb)gb.onclick=async()=>{const t=$("ghtok").value.trim();if(!t){toast("토큰을 붙여 넣어 주세요.");return}localStorage.setItem(GHK,t);gb.disabled=true;gb.textContent="연결 중…";const ok=await initGist();toast(ok?"GitHub 동기화를 켰습니다.":"연결하지 못했습니다. 토큰을 확인해 주세요.");stats()};
+ const gs=$("ghsync");if(gs)gs.onclick=async()=>{gs.disabled=true;await ghPush();toast(SYNC);stats()};
+ const go=$("ghoff");if(go)go.onclick=()=>ask("이 브라우저의 GitHub 연결만 해제합니다. GitHub에 저장된 기록과 이 브라우저의 기록은 그대로 남습니다.",()=>{localStorage.removeItem(GHK);localStorage.removeItem(GHG);GH=null;GHID=null;READY=false;LAST={};setSync("이 브라우저에만 저장 중 · 통계 화면에서 ‘기기 간 동기화’를 켜면 PC·휴대폰 기록이 이어집니다");stats()},"해제");
  $("exp").onclick=()=>{const t=JSON.stringify(S);$("bk").value=t;$("bk").select();try{navigator.clipboard.writeText(t).then(()=>toast("복사했습니다. 메모장 등에 보관하세요."),()=>toast("아래 칸의 내용을 직접 복사하세요."))}catch(e){toast("아래 칸의 내용을 직접 복사하세요.")}};
  $("imp").onclick=()=>{try{const o=JSON.parse($("bk").value);if(!o.st)throw 0;S=Object.assign({st:{},bm:{},memo:{},hist:[],cfg:{}},o);S.mu=Date.now();const nw=Date.now();for(const k in S.st)S.st[k][3]=Math.max(S.st[k][3]||0,nw);save();toast("복원했습니다.");stats()}catch(e){toast("백업 코드가 올바르지 않습니다.")}};
  $("reset").onclick=()=>ask("모든 풀이 기록·북마크·메모를 지웁니다. 계속할까요?",()=>{S={st:{},bm:{},memo:{},hist:[],cfg:{shuffle:false},ra:Date.now(),mu:Date.now()};SS=null;saveSS();save();home()},"초기화")}
