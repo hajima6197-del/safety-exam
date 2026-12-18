@@ -26,6 +26,7 @@ h1{font-size:21px;margin:6px 0 2px}h2{font-size:16px;margin:22px 0 8px}.sub{colo
 .dots{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}.dots span{width:26px;height:26px;border-radius:6px;border:1px solid var(--bd);font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .dots .d{background:var(--acb)}.dots .c{outline:2px solid var(--ac)}.dots .k{background:var(--okb)}.dots .x{background:var(--ngb)}
 details{margin:6px 0}summary{cursor:pointer;font-weight:600}
+.lg{border-top:1px solid var(--bd);padding:6px 0}.lg>summary{font-weight:400;list-style:none}.lg>summary::-webkit-details-marker{display:none}.lg .tm{font-variant-numeric:tabular-nums;color:var(--mu);font-size:13px;margin-right:6px}.lg .k{display:inline-block;width:20px;text-align:center;font-weight:700}
 textarea,input[type=text],input[type=password],select{width:100%;font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px}
 .score{font-size:34px;font-weight:700}.ok{color:var(--ok)}.ng{color:var(--ng)}
 label.ck{display:inline-block;margin:3px 12px 3px 0}
@@ -54,7 +55,11 @@ let SS=null;try{const r=localStorage.getItem(SKEY);if(r)SS=JSON.parse(r)}catch(e
 try{if(SS&&!SS.exam&&BYID.qf7494339&&!localStorage.getItem('sanan-fix-h1')){localStorage.setItem('sanan-fix-h1','1');if(!SS.ids.includes('qf7494339')){SS.ids.splice(Math.min(SS.idx||0,SS.ids.length),0,'qf7494339');localStorage.setItem(SKEY,JSON.stringify(SS))}}}catch(e){}
 let SSU=+(localStorage.getItem('sanan-ssu')||0);
 function saveSS(){SSU=Date.now();try{localStorage.setItem('sanan-ssu',String(SSU));if(SS)localStorage.setItem(SKEY,JSON.stringify(SS));else localStorage.removeItem(SKEY)}catch(e){}if(typeof pushSoon==='function')pushSoon()}
-function rec(id,ok){const r=S.st[id]||(S.st[id]=[0,0,-1,0]);ok?r[0]++:r[1]++;r[2]=ok?1:0;r[3]=Date.now()}
+const LOGMAX=20000;
+/* 풀이 이력: [시각, 문제id, 결과(1 정답·0 오답·2 외웠음 처리), 고른 보기(-1 모름), 1=기록 기능 추가 전 마지막 풀이] */
+function logAdd(id,k,p){const L=S.log||(S.log=[]);let t=Date.now();if(L.length&&L[L.length-1][0]>=t&&L[L.length-1][1]===id)t=L[L.length-1][0]+1;L.push([t,id,k,p==null?-1:p]);if(L.length>LOGMAX)L.splice(0,L.length-LOGMAX);return t}
+function logFill(){const L=S.log||(S.log=[]),ra=S.ra||0,has=new Set(L.map(e=>e[0]+"|"+e[1]));let n=0;for(const id in S.st){const e=S.st[id];if(e[3]>0&&e[3]>=ra&&!has.has(e[3]+"|"+id)){L.push([e[3],id,e[2]===1?1:0,-1,1]);n++}}if(n){L.sort((a,b)=>a[0]-b[0]);if(L.length>LOGMAX)L.splice(0,L.length-LOGMAX)}return n}
+function rec(id,ok,p){const r=S.st[id]||(S.st[id]=[0,0,-1,0]);ok?r[0]++:r[1]++;r[2]=ok?1:0;r[3]=logAdd(id,ok?1:0,p)}
 const wrongIds=()=>Object.keys(S.st).filter(i=>S.st[i][2]===0&&BYID[i]);
 const doneIds=()=>Object.keys(S.st).filter(i=>BYID[i]);
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -81,7 +86,7 @@ function ask(m,yes,yt){const o=document.createElement('div');o.style.cssText='po
 let SYNC="☁ 계정 동기화 연결 중…",DB=null,UID=null,READY=false,pushT=null,pushing=false,LAST={};
 function setSync(t){SYNC=t;const e=$("sync");if(e)e.textContent=t}
 function stDocs(){const d={};for(let k=0;k<=6;k++)d["st"+k]={m:{}};for(const id in S.st){const q=BYID[id];d["st"+(q?q.s:0)].m[id]=S.st[id]}return d}
-function allDocs(){const d=stDocs();d.meta={bm:S.bm,memo:S.memo,cfg:S.cfg,hist:S.hist,mu:S.mu||0,ra:S.ra||0};d.sess={ss:SS?JSON.stringify(SS):"",u:SSU};return d}
+function allDocs(){const d=stDocs();d.meta={bm:S.bm,memo:S.memo,cfg:S.cfg,hist:S.hist,mu:S.mu||0,ra:S.ra||0};d.sess={ss:SS?JSON.stringify(SS):"",u:SSU};d.log={a:S.log||[]};return d}
 function mergeIn(docs){
  const meta=docs.meta||{},ra=Math.max(S.ra||0,meta.ra||0);let ch=false;
  const out={};const add=(src,remote)=>{for(const id in src){const e=src[id];if(!Array.isArray(e)||(e[3]||0)<ra)continue;if(!out[id]||(e[3]||0)>(out[id][3]||0)){if(remote&&(!S.st[id]||(S.st[id][3]||0)<(e[3]||0)))ch=true;out[id]=e.slice()}}};
@@ -90,6 +95,7 @@ function mergeIn(docs){
  if((meta.mu||0)>(S.mu||0)){S.bm=Object.assign({},meta.bm||{});S.memo=Object.assign({},meta.memo||{});S.cfg=Object.assign({shuffle:false},meta.cfg||{});S.mu=meta.mu;ch=true}
  if(ra>(S.ra||0)){S.ra=ra;ch=true}
  const hs={};[...(S.hist||[]),...(meta.hist||[])].forEach(x=>{if(x&&x.d>=ra)hs[x.d+"|"+x.t]=x});const nh=Object.values(hs).sort((a,b)=>b.d-a.d).slice(0,60);if(nh.length!==(S.hist||[]).length)ch=true;S.hist=nh;
+ const lm={};[...(S.log||[]),...((docs.log&&docs.log.a)||[])].forEach(e=>{if(Array.isArray(e)&&e[0]>=ra)lm[e[0]+"|"+e[1]]=e});const nl=Object.values(lm).sort((a,b)=>a[0]-b[0]).slice(-LOGMAX);if(nl.length!==(S.log||[]).length)ch=true;S.log=nl;if(logFill())ch=true;
  const se=docs.sess;let sc=false;
  if(se&&(se.u||0)>SSU&&!$("quit")){try{SS=se.ss?JSON.parse(se.ss):null}catch(e){SS=null}SSU=se.u;sc=true;fixSS();try{localStorage.setItem('sanan-ssu',String(SSU));if(SS)localStorage.setItem(SKEY,JSON.stringify(SS));else localStorage.removeItem(SKEY)}catch(e){}}
  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
@@ -224,6 +230,7 @@ function home(){clearInterval(timer);
  h+=`</div><h2>복습</h2><div class="grid">
  <div class="card"><b>오답노트 다시 풀기</b><div class="sub">마지막에 틀린 문제 ${wr.length}개 · 맞히면 오답에서 제거</div><button class="btn p" id="wr" ${wr.length?"":"disabled"}>풀기</button><button class="btn" id="wrm" ${wr.length?"":"disabled"}>암기 시트</button></div>
  <div class="card"><b>오답 핵심노트</b> <span class="sub">(단원별)</span><div class="sub">틀린 문제를 1과목 단원 순서로 묶어 꼭 외울 것만 정리 · 단원별 다시 풀기</div><button class="btn p" id="wnote">보기</button></div>
+ <div class="card"><b>풀이 기록</b> <span class="sub">(날짜·시간별)</span><div class="sub">${(()=>{logFill();const t0=new Date();t0.setHours(0,0,0,0);const td=(S.log||[]).filter(e=>e[0]>=+t0&&e[2]<2&&BYID[e[1]]);return `오늘 ${td.length}문제(오답 ${td.filter(e=>e[2]===0).length}) · 언제 어떤 문제를 풀고 틀렸는지 · 날짜별 오답 다시 풀기`})()}</div><button class="btn p" id="slog">보기</button></div>
  <div class="card"><b>북마크 · 메모</b><div class="sub">북마크 ${bm.length}개 · 메모 ${Object.keys(S.memo).filter(i=>BYID[i]).length}개</div><button class="btn" id="bmgo" ${bm.length?"":"disabled"}>북마크 풀기</button><button class="btn" id="memo">메모 모아보기</button></div>
  <div class="card"><b>빈출 문제</b><div class="sub">여러 회차에 반복 출제된 문제 ${Q.filter(q=>q.e.length>1).length}개 — 시험에 나올 확률이 높습니다</div><button class="btn" id="freq">빈출 풀기</button></div>
  <div class="card"><b>취약점 분석</b> <span class="sub">(풀 때마다 자동 갱신)</span><div class="sub">${(()=>{const x=weak(true);return x.length?x.slice(0,2).map(t=>"• "+esc(t)).join("<br>"):"구 기출 vs 신유형, 문제 유형·주제별로 어디서 틀리는지"})()}</div><button class="btn p" id="weak">분석 보기</button></div>
@@ -238,7 +245,7 @@ function home(){clearInterval(timer);
  app.querySelectorAll("[data-prac]").forEach(b=>b.onclick=()=>setup(+b.dataset.prac));
  app.querySelectorAll("[data-sm]").forEach(b=>b.onclick=()=>startSub(+b.dataset.sm));
  app.querySelectorAll("[data-nt]").forEach(b=>b.onclick=()=>notes(+b.dataset.nt));
- on("wr",()=>begin({title:"오답노트",ids:shuffle(wrongIds()),exam:false,wrong:true}));on("wrm",memSheet);on("wnote",()=>wrongNote(false));
+ on("wr",()=>begin({title:"오답노트",ids:shuffle(wrongIds()),exam:false,wrong:true}));on("wrm",memSheet);on("wnote",()=>wrongNote(false));on("slog",()=>solveLog());
  on("bmgo",()=>begin({title:"북마크",ids:shuffle(bm),exam:false}));on("memo",memoView);
  on("freq",()=>setup(0,{freq:true}));on("stat",stats);on("weak",()=>weak())}
 /* ---------- start sessions ---------- */
@@ -285,7 +292,7 @@ function session(){if(!SS){home();return}clearInterval(timer);
  if(SS.end){const tm=$("tm");const tick=()=>{const r=Math.max(0,SS.end-Date.now());const m=Math.floor(r/60000),s=Math.floor(r%60000/1000);tm.textContent="남은 시간 "+m+":"+String(s).padStart(2,"0");if(r<=0){clearInterval(timer);toast("시간이 종료되어 제출합니다.");finish(true)}};tick();timer=setInterval(tick,1000)}}
 function pick(pos){const id=SS.ids[SS.idx],q=BYID[id];if(!SS.perm)SS.perm={};if(!SS.perm[id])SS.perm[id]=[0,1,2,3];const oi=SS.perm[id][pos];
  if(SS.exam){SS.ans[id]=oi;saveSS();session();return}
- if(SS.ans[id]!==undefined)return;SS.ans[id]=oi;rec(id,oi===q.a);save();saveSS();session()}
+ if(SS.ans[id]!==undefined)return;SS.ans[id]=oi;rec(id,oi===q.a,oi);save();saveSS();session()}
 document.addEventListener("keydown",e=>{if(!SS||SS.done||e.target.tagName==="TEXTAREA"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
  if(!document.querySelector(".o"))return;
  if("1234".includes(e.key)&&e.key){const b=document.querySelector(`.o[data-p="${+e.key-1}"]`);if(b&&!b.disabled)b.click()}
@@ -294,7 +301,7 @@ document.addEventListener("keydown",e=>{if(!SS||SS.done||e.target.tagName==="TEX
 /* ---------- 여기까지 푼 것만 오답노트 ---------- */
 function midNote(){
  const go=()=>{const wr=SS.ids.filter(id=>SS.ans[id]!==undefined&&SS.ans[id]!==BYID[id].a);
-  if(SS.exam){if(!SS.recd)SS.recd={};SS.ids.forEach(id=>{if(SS.ans[id]!==undefined&&!SS.recd[id]){SS.recd[id]=1;rec(id,SS.ans[id]===BYID[id].a)}});save()}
+  if(SS.exam){if(!SS.recd)SS.recd={};SS.ids.forEach(id=>{if(SS.ans[id]!==undefined&&!SS.recd[id]){SS.recd[id]=1;rec(id,SS.ans[id]===BYID[id].a,SS.ans[id])}});save()}
   saveSS();const n=Object.keys(SS.ans).length;
   let h=`<div class="row"><button class="btn p" id="cont">▶ 이어서 풀기</button><button class="btn" id="ms" ${wr.length?"":"disabled"}>오답 암기 시트</button><button class="btn sm" id="hm">처음으로</button></div><h1>여기까지 오답노트</h1><div class="card"><div>${esc(SS.title)} · 푼 문제 ${n} / ${SS.ids.length}</div><div><b class="${wr.length?"ng":"ok"}">오답 ${wr.length}문제</b> · 정답 ${n-wr.length}문제</div><div class="sub">이 오답은 전체 오답노트에도 이미 포함되어 있습니다. 이어서 풀고 나서 전체 오답노트를 열면 이전 오답과 합쳐져 나옵니다.</div></div>`;
   h+=wr.length?wr.map(id=>{const q=BYID[id];return `<div class="card">${qHTMLsimple(q,SS.ans[id])}${noteBox(q,true)}</div>`}).join(""):`<div class="card">지금까지는 전부 맞혔습니다.</div>`;
@@ -357,7 +364,7 @@ function finish(force){if(!force&&SS.exam){const un=SS.ids.length-Object.keys(SS
  finish2()}
 function finish2(){clearInterval(timer);const ids=SS.ids;let r=0;const bysub={};
  ids.forEach(id=>{const q=BYID[id],a=SS.ans[id];const ok=a===q.a;const b=bysub[q.s]||(bysub[q.s]={n:0,r:0});b.n++;if(ok)b.r++;if(ok)r++;
-  if(SS.exam&&a!==undefined&&!(SS.recd&&SS.recd[id]))rec(id,ok);else if(SS.exam&&a===undefined){/* 미응답은 기록 안 함 */}});
+  if(SS.exam&&a!==undefined&&!(SS.recd&&SS.recd[id]))rec(id,ok,a);else if(SS.exam&&a===undefined){/* 미응답은 기록 안 함 */}});
  save();SS.done=true;const res={d:Date.now(),t:SS.title,r,n:ids.length,sub:bysub,exam:SS.exam};S.hist.unshift(res);S.hist=S.hist.slice(0,60);save();
  const ss=SS;SS=null;saveSS();result(ss,res)}
 function result(ss,res){const ids=ss.ids;const wr=ids.filter(id=>ss.ans[id]!==BYID[id].a);const subs=Object.keys(res.sub).sort();
@@ -378,7 +385,7 @@ function memSheet(ids){ids=Array.isArray(ids)?ids:wrongIds();let by={};ids.forEa
    <details><summary>다른 보기 확인</summary>${q.c.map((c,i)=>i===q.a?"":`<div class="sub">${M[i]} ${esc(c)}</div>`).join("")}</details>${noteBox(q,false)}${memoBox(q)}<button class="btn sm" data-ok="${q.i}">외웠음 (오답에서 제거)</button> ${S.st[q.i]?`<span class="sub">틀린 횟수 ${S.st[q.i][1]}회</span>`:""}</div>`})}
  if(!ids.length)h+=`<div class="card">오답이 없습니다.</div>`;
  app.innerHTML=h;$("back").onclick=home;bindMemo();
- app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>{const id=b.dataset.ok;if(S.st[id]){S.st[id][2]=1;S.st[id][3]=Date.now()}save();const c=$("m"+id);if(c)c.remove()})}
+ app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>{const id=b.dataset.ok;if(S.st[id]){S.st[id][2]=1;S.st[id][3]=logAdd(id,2)}save();const c=$("m"+id);if(c)c.remove()})}
 /* ---------- 오답 핵심노트 (카테고리별, 1과목 단원 순서) ---------- */
 const WN=[
 {c:"재해 이론 · 사고 연쇄",p:[
@@ -515,6 +522,55 @@ function wrongNote(onlyNow){const {G,extra,ever}=wnGroups(),now=i=>S.st[i]&&S.st
  app.querySelectorAll("[data-wn]").forEach(b=>b.onclick=()=>{const k=+b.dataset.wn;begin({title:"오답노트 · "+WN[k].c,ids:shuffle(ids(k).filter(now)),exam:false,wrong:true})});
  app.querySelectorAll("[data-wa]").forEach(b=>b.onclick=()=>{const k=+b.dataset.wa;begin({title:"오답노트 · "+WN[k].c+" (전체)",ids:shuffle(ids(k)),exam:false,wrong:true})});
  app.querySelectorAll("[data-wx]").forEach(b=>b.onclick=()=>{const k=b.dataset.wx;begin({title:"오답노트 · "+SUBS[+k.slice(1)],ids:shuffle(extra[k].filter(now)),exam:false,wrong:true})})}
+/* ---------- 풀이 기록 (날짜·시간별) ---------- */
+let LG={per:"all",res:"all",sub:0};
+function solveLog(){clearInterval(timer);if(logFill())save();
+ const DAY=864e5,t0=new Date();t0.setHours(0,0,0,0);
+ const dk=ts=>{const d=new Date(ts);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+ const dlab=ts=>new Date(ts).toLocaleDateString("ko-KR",{year:"numeric",month:"long",day:"numeric",weekday:"short"});
+ const tlab=ts=>new Date(ts).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false});
+ const ALL=(S.log||[]).filter(e=>BYID[e[1]]),nowW=id=>S.st[id]&&S.st[id][2]===0;
+ const since=LG.per==="today"?+t0:LG.per==="7"?+t0-6*DAY:LG.per==="30"?+t0-29*DAY:0;
+ const P=ALL.filter(e=>e[0]>=since&&(!LG.sub||BYID[e[1]].s===LG.sub)).sort((a,b)=>b[0]-a[0]);
+ const show=e=>LG.res==="all"||(LG.res==="wrong"?e[2]===0:LG.res==="now"?e[2]===0&&nowW(e[1]):e[2]===1);
+ const solved=P.filter(e=>e[2]<2),pw=solved.filter(e=>e[2]===0);
+ const days=[],by={};P.forEach(e=>{const k=dk(e[0]);if(!by[k]){by[k]=[];days.push(k)}by[k].push(e)});
+ const uniq=a=>[...new Set(a)];
+ let h=`<div class="row"><button class="btn sm" id="back">← 처음</button></div><h1>풀이 기록</h1>
+ <div class="card"><div>기록 <b>${solved.length}</b>회 · 문제 ${uniq(solved.map(e=>e[1])).length}개 · 정답 ${solved.length-pw.length} · 오답 <b class="ng">${pw.length}</b>${solved.length?` · 정답률 ${Math.round((solved.length-pw.length)/solved.length*100)}%`:""}</div>
+ <div class="sub">문제를 풀 때마다 날짜·시각·고른 답이 자동으로 쌓이고 계정에 저장됩니다. 「이전 기록」 표시가 붙은 것은 이 기능이 생기기 전 풀이라 문제별 <b>마지막 풀이 시각만</b> 남아 있습니다.</div>
+ <div class="row" style="margin-top:8px">
+  <select id="lgper" style="width:auto">${[["all","전체 기간"],["today","오늘"],["7","최근 7일"],["30","최근 30일"]].map(([v,l])=>`<option value="${v}" ${LG.per===v?"selected":""}>${l}</option>`).join("")}</select>
+  <select id="lgres" style="width:auto">${[["all","정답·오답 모두"],["wrong","틀린 풀이만"],["now","지금도 오답인 것만"],["ok","맞힌 풀이만"]].map(([v,l])=>`<option value="${v}" ${LG.res===v?"selected":""}>${l}</option>`).join("")}</select>
+  <select id="lgsub" style="width:auto"><option value="0">전 과목</option>${[1,2,3,4,5,6].map(s=>`<option value="${s}" ${LG.sub===s?"selected":""}>${s}과목 ${esc(SH[s])}</option>`).join("")}</select>
+ </div></div>`;
+ const row=e=>{const q=BYID[e[1]],k=e[2],p=e[3];
+  const mark=k===1?`<span class="k ok">○</span>`:k===0?`<span class="k ng">✗</span>`:`<span class="k" style="color:var(--ac)">✔</span>`;
+  const st=k===0?(nowW(q.i)?` <span class="chip w">지금도 오답</span>`:` <span class="chip">이후 맞힘</span>`):"";
+  const ans=k===2?"외웠음으로 오답에서 뺌":(p>=0?`내 답 ${M[p]}${k===0?` → 정답 ${M[q.a]}`:""}`:(k===0?`정답 ${M[q.a]}`:"정답"));
+  return `<details class="lg"><summary><span class="tm">${tlab(e[0])}</span>${mark} <span class="sub">${q.s}과목</span> ${esc(q.q.length>70?q.q.slice(0,70)+"…":q.q)}${st}<div class="sub" style="margin-left:52px">${ans}${e[4]?" · 이전 기록":""}</div></summary>
+  <div style="margin:4px 0 6px 52px"><div class="sub">기출 ${q.e.map(x=>esc(EXAMS[x]?EXAMS[x].name:x)).join(", ")}</div><div class="q" style="font-weight:400">${esc(q.q)}</div>
+  ${q.c.map((c,i)=>`<div class="sub" style="${i===q.a?"color:var(--ok);font-weight:600":i===p&&k===0?"color:var(--ng);text-decoration:line-through":""}">${M[i]} ${esc(c)}${i===q.a?" ← 정답":i===p&&k===0?" ← 내 답":""}</div>`).join("")}
+  <div style="margin-top:6px"><button class="btn sm" data-l1="${q.i}">이 문제 다시 풀기</button>${nowW(q.i)?`<button class="btn sm" data-lok="${q.i}">외웠음 (오답에서 빼기)</button>`:""} <span class="sub">누적 ○${S.st[q.i]?S.st[q.i][0]:0} ✗${S.st[q.i]?S.st[q.i][1]:0}</span></div></div></details>`};
+ let shown=0;
+ days.forEach((d,di)=>{const E=by[d],sv=E.filter(e=>e[2]<2),w=sv.filter(e=>e[2]===0),wi=uniq(w.map(e=>e[1])),wn=wi.filter(nowW),V=E.filter(show);if(!V.length)return;shown++;
+  h+=`<div class="card"><details ${shown<=3?"open":""}><summary>${dlab(E[0][0])} <span class="sub" style="font-weight:400">· ${sv.length}문제 · 정답 ${sv.length-w.length} · 오답 ${w.length}${sv.length?` (${Math.round((sv.length-w.length)/sv.length*100)}%)`:""}</span></summary>
+  <div class="row" style="margin:4px 0">${wi.length?`<button class="btn sm p" data-ldw="${d}">이날 오답 다시 풀기 (${wi.length})</button>`:""}${wn.length&&wn.length<wi.length?`<button class="btn sm" data-ldn="${d}">그중 지금도 오답만 (${wn.length})</button>`:""}<button class="btn sm" data-lda="${d}">이날 푼 문제 전부 (${uniq(sv.map(e=>e[1])).length})</button>${wi.length?`<button class="btn sm" data-ldm="${d}">이날 오답 암기 시트</button>`:""}</div>
+  ${wi.length?`<div class="sub" style="margin:2px 0 4px"><b style="color:var(--tx)">이날 오답 리스트</b> — 지금도 오답 ${wn.length}개 · 이후 맞힘 ${wi.length-wn.length}개</div>`:""}
+  ${V.map(row).join("")}</details></div>`});
+ if(!shown)h+=`<div class="card sub">조건에 맞는 풀이 기록이 없습니다.</div>`;
+ app.innerHTML=h;window.scrollTo(0,0);
+ $("back").onclick=home;
+ $("lgper").onchange=e=>{LG.per=e.target.value;solveLog()};$("lgres").onchange=e=>{LG.res=e.target.value;solveLog()};$("lgsub").onchange=e=>{LG.sub=+e.target.value;solveLog()};
+ const ofDay=(d,f)=>uniq(by[d].filter(e=>e[2]<2&&f(e)).map(e=>e[1])),lab=d=>dlab(by[d][0][0]);
+ app.querySelectorAll("[data-ldw]").forEach(b=>b.onclick=()=>{const d=b.dataset.ldw;begin({title:lab(d)+" 오답",ids:shuffle(ofDay(d,e=>e[2]===0)),exam:false,wrong:true})});
+ app.querySelectorAll("[data-ldn]").forEach(b=>b.onclick=()=>{const d=b.dataset.ldn;begin({title:lab(d)+" 오답(지금도 틀린 것)",ids:shuffle(ofDay(d,e=>e[2]===0&&nowW(e[1]))),exam:false,wrong:true})});
+ app.querySelectorAll("[data-lda]").forEach(b=>b.onclick=()=>{const d=b.dataset.lda;begin({title:lab(d)+" 푼 문제",ids:shuffle(ofDay(d,()=>true)),exam:false})});
+ app.querySelectorAll("[data-ldm]").forEach(b=>b.onclick=()=>memSheet(ofDay(b.dataset.ldm,e=>e[2]===0)));
+ app.querySelectorAll("[data-l1]").forEach(b=>b.onclick=()=>begin({title:"다시 풀기",ids:[b.dataset.l1],exam:false,wrong:nowW(b.dataset.l1)}));
+ app.querySelectorAll("[data-lok]").forEach(b=>b.onclick=()=>{const id=b.dataset.lok;if(S.st[id]){S.st[id][2]=1;S.st[id][3]=logAdd(id,2)}save();toast("오답에서 뺐습니다.");solveLog()});
+}
+
 /* ---------- notes ---------- */
 function notes(s){let h=`<div class="row"><button class="btn sm" id="back">← 처음</button></div><h1>${s}과목 ${esc(SUBS[s])} · 핵심 암기노트</h1><input type="text" id="srch" placeholder="노트 안에서 검색 (예: 도수율, 보일링)"><div id="nl">`;
  const render=kw=>NOTES[s].filter(t=>!kw||(t.title+t.body).includes(kw)).map(t=>{const n=Q.filter(q=>q.t&&q.t.includes(t.id)).length,w=Q.filter(q=>q.t&&q.t.includes(t.id)&&S.st[q.i]&&S.st[q.i][2]===0).length;
