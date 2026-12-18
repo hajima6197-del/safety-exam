@@ -223,6 +223,7 @@ function home(){clearInterval(timer);
   <button class="btn p sm" data-cont="${s}">안 푼 문제 이어풀기</button><button class="btn p sm" data-prac="${s}">연습</button><button class="btn sm" data-sm="${s}">과목 모의(20문제·30분)</button><button class="btn sm" data-nt="${s}">암기노트</button></div>`}
  h+=`</div><h2>복습</h2><div class="grid">
  <div class="card"><b>오답노트 다시 풀기</b><div class="sub">마지막에 틀린 문제 ${wr.length}개 · 맞히면 오답에서 제거</div><button class="btn p" id="wr" ${wr.length?"":"disabled"}>풀기</button><button class="btn" id="wrm" ${wr.length?"":"disabled"}>암기 시트</button></div>
+ <div class="card"><b>오답 핵심노트</b> <span class="sub">(단원별)</span><div class="sub">틀린 문제를 1과목 단원 순서로 묶어 꼭 외울 것만 정리 · 단원별 다시 풀기</div><button class="btn p" id="wnote">보기</button></div>
  <div class="card"><b>북마크 · 메모</b><div class="sub">북마크 ${bm.length}개 · 메모 ${Object.keys(S.memo).filter(i=>BYID[i]).length}개</div><button class="btn" id="bmgo" ${bm.length?"":"disabled"}>북마크 풀기</button><button class="btn" id="memo">메모 모아보기</button></div>
  <div class="card"><b>빈출 문제</b><div class="sub">여러 회차에 반복 출제된 문제 ${Q.filter(q=>q.e.length>1).length}개 — 시험에 나올 확률이 높습니다</div><button class="btn" id="freq">빈출 풀기</button></div>
  <div class="card"><b>취약점 분석</b> <span class="sub">(풀 때마다 자동 갱신)</span><div class="sub">${(()=>{const x=weak(true);return x.length?x.slice(0,2).map(t=>"• "+esc(t)).join("<br>"):"구 기출 vs 신유형, 문제 유형·주제별로 어디서 틀리는지"})()}</div><button class="btn p" id="weak">분석 보기</button></div>
@@ -237,7 +238,7 @@ function home(){clearInterval(timer);
  app.querySelectorAll("[data-prac]").forEach(b=>b.onclick=()=>setup(+b.dataset.prac));
  app.querySelectorAll("[data-sm]").forEach(b=>b.onclick=()=>startSub(+b.dataset.sm));
  app.querySelectorAll("[data-nt]").forEach(b=>b.onclick=()=>notes(+b.dataset.nt));
- on("wr",()=>begin({title:"오답노트",ids:shuffle(wrongIds()),exam:false,wrong:true}));on("wrm",memSheet);
+ on("wr",()=>begin({title:"오답노트",ids:shuffle(wrongIds()),exam:false,wrong:true}));on("wrm",memSheet);on("wnote",()=>wrongNote(false));
  on("bmgo",()=>begin({title:"북마크",ids:shuffle(bm),exam:false}));on("memo",memoView);
  on("freq",()=>setup(0,{freq:true}));on("stat",stats);on("weak",()=>weak())}
 /* ---------- start sessions ---------- */
@@ -378,6 +379,142 @@ function memSheet(ids){ids=Array.isArray(ids)?ids:wrongIds();let by={};ids.forEa
  if(!ids.length)h+=`<div class="card">오답이 없습니다.</div>`;
  app.innerHTML=h;$("back").onclick=home;bindMemo();
  app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>{const id=b.dataset.ok;if(S.st[id]){S.st[id][2]=1;S.st[id][3]=Date.now()}save();const c=$("m"+id);if(c)c.remove()})}
+/* ---------- 오답 핵심노트 (카테고리별, 1과목 단원 순서) ---------- */
+const WN=[
+{c:"재해 이론 · 사고 연쇄",p:[
+["하인리히 도미노: 사회적 환경·유전 → 개인적 결함 → **③ 불안전한 행동·상태(직접원인)** → 사고 → 재해. 차단 대상은 **③번**",["q436d2605"]],
+["하인리히 안전론: 안전은 사고예방이고, 사고예방은 **물리적 환경**과 인간·기계의 관계를 통제하는 과학이자 기술",["qd561ffdc"]],
+["버드 신도미노: 통제 부족(관리) → **기본원인(지식·기능 부족 등 개인·작업 요인)** → 직접원인(불안전 행동·상태) → 사고 → 상해. '점검기준이 아예 없음'은 통제 부족",["q780d46b9"]],
+["아담스: 관리구조 → 작전적 에러(관리자) → **전술적 에러 = 불안전 행동·상태** → 사고 → 상해",["q3a50158a"]],
+["재해예방 4원칙: **손실우연 · 원인계기(연계) · 예방가능 · 대책선정**. 함정: '사전준비의 원칙'(없음), '손실은 필연'(×, 우연), '원인은 우연'(×, 원인은 반드시 있음), '원인 제거 불가'(×)",["qf419808d","q0b0b6b0e","q3cb221d0","qe3088a5d"]],
+["4M: Man · Machine · **Media(작업정보·작업방법·작업환경)** · Management",["qff051ee3"]],
+["3E: **Engineering = 설비·구조로 분리(방호울, 통로 분리)** / Education = 가르치기 / Enforcement = 점검·시정·규제",["q3839836c"]],
+["재해 빈발설: **기회설 = 개인 특성이 아니라 작업의 위험성** / 암시설 = 재해 경험 후 심리적 압박 / 경향설 = 소질 / 미숙설 = 기능 미숙",["q4468c71b"]],
+["직접원인 구분: 덮개 볼트 풀림·틈 = **불안전한 상태(물적)** / 손 뻗기·인터록 무력화·회전 중 제거 = 불안전한 행동",["q3fd120b2"]]]},
+{c:"재해 손실비용",p:[
+["하인리히 직접비 : 간접비 = **1 : 4** → 총손실 = 직접비 × 5 (보상금 3,600만 원 → **1억 8,000만 원**)",["q5087cf96"]],
+["하인리히 직접비 = 법정 보상금(치료·휴업·장해·유족·간호·장의비, 상병보상연금, 장해특별보상). **생산손실·병상위문금 = 간접비**",["qf781e900","q8a0e5234","q12a8dae2"]],
+["시몬즈: 총비용 = **보험 코스트 + 비보험 코스트**(휴업·통원·응급조치·무상해 사고 건수 × 평균비용)",["q8208719a"]]]},
+{c:"재해 조사 · 분석",p:[
+["**기인물 = 재해를 일으킨 근원 설비(선반)** / **가해물 = 직접 닿아 상해를 준 것**. 기인물이 같아도 가해물은 사건별로 따로 기록",["qd6e5d0fe","q8175e113"]],
+["발생형태는 '어떤 사고였나'로 분류: 롤러 사이 압착 = **끼임**(골절은 상해 종류, 넘어지지 않았으면 넘어짐 아님)",["q5946c7c7"]],
+["재해 발생 유형: **단순자극형(집중형) = 사고 요인이 한 지점에 모여 순간 발생** / 연쇄형 / 복합형",["q4aacb5d2"]],
+["사례연구 순서: 상황 파악 → 사실 확인 → **문제점 발견(정상과 다른 점)** → 근본 문제 결정 → 대책 수립",["q4e9279b9"]],
+["**특성요인도(생선뼈) = 원인 가설을 사람·설비·재료·방법 가지로 정리**(빈도 집계 전). 지그 핀 마모 = 설비 가지 / 파레토도 = 빈도 큰 순 막대",["q31bf8ec3","qab610517"]],
+["ILO 정도구분: 장해 1~3급 = 영구 전노동불능 / **4~14급 = 영구 일부노동불능**",["q8162a863"]]]},
+{c:"재해 통계 계산",p:[
+["**연천인율 = 도수율 × 2.4** (도수율 = 연천인율 ÷ 2.4)",["q9b669d8e","qe33f99bb"]],
+["도수율 = 건수 ÷ 연근로시간 × 10⁶. **결근 시간은 근로시간에서 뺀다**",["q8147283d"]],
+["강도율 = 손실일수 ÷ 연근로시간 × 10³. **휴업일수 × 300/365**, 영구 일부노동불능은 등급별 일수 그대로(300/365 안 곱함). 1~3급 7,500 / 10급 600 / 14급 50",["q4b40654c","qd4ed9ff4","qa894eab0"]],
+["**환산도수율 = 도수율 × 평생근로시간 ÷ 10⁶** (평생 기대 재해건수). 거꾸로: 필요 시간 = 건수 ÷ 도수율 × 10⁶",["qcbc56d99","qdd744b37"]],
+["**재해 1건당 평균손실일수 = 강도율 ÷ 도수율 × 1,000**",["qa2c42f9f"]],
+["합산 지표 = **근로시간 가중평균** / 누적 도수율 낮추기: 목표 총시간 = 건수 ÷ 목표 도수율 × 10⁶ − 현재 시간",["qa803e43a","q897c4c4f","qcacf3776"]],
+["**사망만인율 = 사망자 ÷ 근로자수 × 10⁴** (재해자 수는 안 씀)",["q3e189c34"]],
+["불안전행동률 = **전체 적발 합 ÷ 전체 관찰 합** (구간별 비율을 평균내지 않는다)",["q04fd7c22","q8bc4a0cb"]]]},
+{c:"중대재해 · 개선계획 · 관리자 교체",p:[
+["**산안법 중대재해**: 사망 1명↑ / **3개월↑ 요양 부상자 동시 2명↑** / **부상자 또는 직업성 질병자 동시 10명↑(합산)**",["q19d1ef11","qf5054cd3","q5a904b21"]],
+["**중대재해처벌법 중대산업재해**: 사망 1명↑ / **6개월↑ 치료 부상자 동일사고 2명↑** / **같은 유해요인 직업성 질병자 1년 내 3명↑**",["q10ac86e3","q8e54d29f"]],
+["중처법 5인 미만 사업장: **정의상 중대산업재해는 맞지만 제2장(사업주 처벌 규정)은 적용 제외**",["q14c5916b"]],
+["안전보건개선계획(법 49조): **고용노동부장관이 명할 수 있음**. 대상: 재해율이 **같은 업종·규모 평균보다 높음**(자사 전년 대비 아님) / 조치 위반 중대재해 / 직업성 질병자 연 2명↑ / 노출기준 초과",["q3d0ca015","q2cae18dd"]],
+["안전관리자 증원·교체 명령: 재해율 평균 **2배↑** / 중대재해 연 **2건↑** / 관리자 **3개월↑ 직무 불가** / 화학적 인자 직업성 질병 연 3명↑",["q1d1b0275","q4515362c"]]]},
+{c:"안전검사 · 안전인증 · 점검",p:[
+["크레인·리프트·곤돌라: 설치 후 **3년 이내 최초**, 이후 **2년마다**(건설현장은 6개월마다)",["qdcfbf784"]],
+["안전검사 대상: 크레인 **정격하중 2톤↑**, 사출성형기 **형 체결력 294kN↑**(250kN은 제외)",["qe276b240","q4cede7e1"]],
+["안전인증 대상 기계: 프레스·전단기·절곡기·크레인·리프트·압력용기·롤러기·사출성형기·고소작업대·곤돌라. **연삭기 = 자율안전확인**",["q5a2536ac"]],
+["**동력식 수동대패 칼날접촉방지장치 = 자율안전확인 대상** 방호장치(안전인증 아님)",["q867365b5"]],
+["안전검사기관·자율검사프로그램 인정기관 실적 보고: **분기마다**",["q3ec166c9"]],
+["점검 종류: 정기(계획된 주기) / 일상(작업 전) / 수시 / **특별(침수·태풍 후 재가동, 신설·변경)**",["qb6e874aa","qc540c813"]],
+["위험성평가: 최초 / **수시(설비 신규 도입·변경 시)** / 정기(매년) / 상시",["qb437ef17"]],
+["눈으로 보는 시감점검으로는 **절연저항 수치를 확인할 수 없음**(계측 필요)",["q4bb31b14"]]]},
+{c:"법정 안전보건교육 (시간 · 내용)",p:[
+["채용 시: 일용·1주 이하 **1시간** / **1주 초과~1개월 이하 4시간**(정확히 1개월도 4시간) / 그 외 8시간",["q5a6b8e00","q74bd8b44"]],
+["작업내용 변경 시: 일용 1시간 / **그 외 2시간** · 특별교육: **일용 2시간**(타워크레인 신호 8시간) / 그 외 16시간",["q567883de","q7fef0ee4"]],
+["정기교육: 현행 **사무직 매반기 6시간**(구 기출 정답은 '매분기 3시간'), 관리감독자 연 16시간",["q5dc6e158"]],
+["책임자 등 교육: 안전보건관리책임자 신규·보수 6시간 / 안전·보건관리자, 전문기관, **건설재해예방전문지도기관 종사자 신규 34·보수 24시간**",["q96d715d8"]],
+["근로자 채용 시·작업변경 시 내용: 기계·기구 위험성과 작업 순서·동선 / **작업 개시 전 점검** / 정리정돈·청소 / **사고 시 긴급조치** / 물질안전보건자료",["qb10de0e9","q34b2a4df"]],
+["관리감독자 정기교육 내용: **작업공정 유해·위험과 재해예방대책** / 표준안전작업방법·지도요령 / 안전보건관리체제 / **교육능력 배양(설명·시범 고쳐 다시 수행)** / 비상 시 긴급조치",["qcde80fb4","q85b99c40"]],
+["밀폐장소 용접·습한 장소 전기용접 특별교육: 작업순서·수칙 / **환기설비 / 전격 방지·보호구** / 질식 응급조치 / 작업환경 점검 (**화재예방 아님**, 압력조정기 점검은 가스용접)",["q0f2ab6bb","q7ea384ef","qbac3c7b7"]],
+["방사선 업무 특별교육: 방사선 영향 / 측정기기 점검 / 방호거리·방호벽 / 비상 응급처리·보호구. **산소농도 측정은 밀폐공간 교육**",["q2ef8a4b0"]],
+["특수형태근로종사자: 택배원·대리운전(주로 한 업체)·**소프트웨어기술자** 등. 근로계약 맺은 배송직원은 그냥 근로자",["q692176f9"]],
+["고기압(잠함·잠수) 작업: **1일 6시간, 1주 34시간** 초과 금지",["q86943290"]]]},
+{c:"교육 방법 · 학습 이론",p:[
+["교육 3단계: **지식 → 기능 → 태도** ('기초교육'은 없음)",["q695111ad","q6dcfd40f"]],
+["교육계획 첫 단계 = **교육 요구사항 파악**. 요구분석 = 요구 수준과 현재 수행의 차이 확인",["q9c30e27b","qaffcb012"]],
+["교육지도 4단계: 도입(동기) → **제시(설명·시범)** → 적용 → 확인",["qa99f2966"]],
+["허시·블랜차드 변화 난이도: **지식 → 태도 → 개인행동 → 집단행동**",["q9e079643"]],
+["구안법(Project): **목적결정 → 계획수립 → 활동 → 평가**",["q7e1d8d89"]],
+["TWI: JI 작업지도 / **JM 작업방법개선(동작 제거·결합·재배열)** / **JR 인간관계(사람 문제)** / JS 작업안전 ('작업표준 작성'은 없음)",["q8186fed8","q17cfc6d4","q7e4b1840"]],
+["강의법: 다수에게 단시간 많은 내용, 참여 제약, **개인 진도 조절 불가** · 버즈세션 = 6명씩 6분 소집단 토의(6-6회의)",["q8b06d518","qa0140843"]],
+["**Off-JT = 현장과 분리해 다수에게 공통 내용을 체계적으로** / OJT = 현장 개별지도",["q45e322a7","qfdbbe39e"]],
+["안전교육은 **사례 중심·실연**으로 이해를 돕는다",["q44e41933"]],
+["성인학습: **자기주도(스스로 진단·과제 선택·점검)** / 경험 활용 / **문제중심(당면 사례 해결)**",["q00be5427","q3acb9dac"]],
+["파블로프 조건반사 원리: **강도 · 일관성 · 시간 · 계속성** ('준비성'은 손다이크)",["q0bf2760d"]],
+["톨먼: **인지지도**(공간 관계 학습 → 막히면 다른 길) / **잠재학습**(보상 전에도 학습, 보상은 수행을 드러내게 함) · 전 습관이 방해 = **부정적 전이**",["q79223e95","qcdb69c11","qe6923a1e"]]]},
+{c:"안전보건관리 조직 · 관리자 업무",p:[
+["**라인형**: 소규모, **지시·조치가 신속**, 안전 전문지식·기술 부족",["q3f910480","qc40c8908"]],
+["**스태프형**: 안전부서는 조언·권고만, **실행·지휘 책임은 라인에 남음**. 라인 지휘 = 라인 권한 / 조언 = 스태프 권한",["q4c1a4e44","q30f6165c"]],
+["**라인-스태프형**: 1,000명↑, 스태프가 계획 → 라인이 실행. **스태프가 작업자에게 직접 지시하지 않음**",["qc25e3917"]],
+["안전보건관리규정 필수 내용: 조직과 직무 / 교육 / 작업장 안전·보건관리 / 사고조사·대책. **재해코스트 분석 방법은 없음**",["q72ab9722"]],
+["안전관리자 = **안전인증·자율안전확인 대상 기계 적격품 선정 보좌** / 보건관리자 = **환기장치 점검·개선**, MSDS 게시, 보건 보호구, 건강관리. **위험성평가 보좌는 양쪽 공통**",["q6c715d76","q10caab5e","q50be9dc2"]],
+["안전보건총괄책임자: 위험성평가, 작업중지, **관계수급인 간 산업안전보건관리비 사용 협의·조정·집행 감독**, 안전인증품 사용 확인",["qe8cf74dc"]],
+["도급 협의체: **도급인 + 수급인 전원**, **매월 1회 이상** 정기회의, 결과 기록·보존",["qc2deb899"]]]},
+{c:"산업심리 (부주의 · 착오 · 성격)",p:[
+["적응기제 — 방어: 보상·합리화·승화·동일시·투사 / **도피: 고립·퇴행·억압·백일몽**",["q2c39903f","qec170254"]],
+["부주의: **의식의 과잉 = 돌발 시 긴장으로 판단 정지** / **의식수준 저하 = 단조·피로** / 우회 = 걱정 / 단절 = 공백",["q31c78959","q5e2b0dab"]],
+["착오 — 인지과정: **감각차단·정서불안정** / 판단과정: 능력부족·정보부족·자기합리화·**작업(환경)조건 불량** / 조작과정",["qe89df8f2","q51945541"]],
+["Y-K: **C,C' 담즙질 = 적응 빠름·자신감** / M,M' 흑담즙질 = 느리나 지속·세심 / S,S' 다혈질 = 빠르나 내구·집념 부족 / **P,P' 점액질 = 적응 느림**",["qfc045127","q9cdddd55"]],
+["Y·G 성격검사: **D형 = 안정·적응·적극형** / C형 = 안정·소극 / B형 = 불안정·적극 / E형 = 불안정·소극",["q21dab19f"]],
+["스트레스 **외부 요인: 경제적 어려움·가정불화·대인관계 갈등** / 내부: 경쟁심·출세욕 좌절",["qf6f3a474"]],
+["착시: **헤링 = 방사형 배경에 평행선이 휨** / 죌너 = 사선 / 뮐러-라이어 = 화살표 / 폰조 = 원근",["q05cccc0e"]],
+["**임계융합주파수(CFF)** = 깜박임이 연속광으로 보이는 경계(피로 측정)",["q22d4e104"]],
+["에너지 소비 영향 인자: 작업방법·속도·자세·도구. **'작업관리'는 아님**",["qb4f946c6"]],
+["카페인으로 덜 졸린 것 ≠ 수면부족 회복 (**주관적 각성과 회복은 다름**)",["q1e9300c2"]]]},
+{c:"동기부여 · 리더십 · 집단",p:[
+["레빈 **B = f(P·E)**: **P = 개체(소질·연령·성격)**, E = 환경",["q57a6ceee"]],
+["매슬로: 생리 → 안전 → 사회(소속) → **존경(인정받고 싶음)** → 자아실현",["qb6b7fc88"]],
+["허츠버그: **위생요인(임금·작업조건)과 동기요인(성취·책임)은 다른 축** → 동시에 만족·불만 가능. 일을 통한 동기부여: 새롭고 어려운 업무, 책임 증대, 불필요한 통제 배제 ('교육을 통한 간접 정보'는 아님)",["q05e9f8be","qcbbe82f0"]],
+["맥그리거 **X = 경제적 보상·권위주의·엄격한 통제** / **Y = 분권화·권한 위임·목표관리·자기통제**",["qd16569ac","q459e2adc","qcca4dbe4"]],
+["관리격자: **(9,9) 이상형(팀형)** / (1,9) 인기형 / (9,1) 과업형 / (5,5) 중도형 / (1,1) 무관심형",["q3e11f8f5"]],
+["리더 권한: **보상적(교육 기회 등)** · 강압적 · 합법적 / 전문성 · 위임",["q10266652"]],
+["집단: 수용받으려고 관행 따름 = **규범적 동조** · 인간관계 메커니즘: 동일화·투사·커뮤니케이션·모방·암시 (**분열·강박 아님**)",["q26888b6d","q63c1c482"]]]},
+{c:"무재해운동 · KYT · 경영시스템",p:[
+["무재해 3원칙: **무 · 선취 · 참가** ('확인', '대책선정'은 아님)",["q8923e483","q51bec2ac"]],
+["무재해 3요소(3기둥): **최고경영자 경영자세 / 관리감독자의 라인화 / 직장 자주활동**. '잠재요인 사전 발견·해결'은 원칙(무·선취)이지 3요소가 아님",["qe42618d0"]],
+["KYT 4라운드: 현상파악 → **본질추구(위험 포인트 좁히기)** → 대책수립 → 목표설정",["q99845fdc"]],
+["ISO 45001 **중부적합 = 시스템이 의도한 결과를 낼 능력에 중대한 의문**",["q59089892"]]]},
+{c:"보호구 · 안전보건표지",p:[
+["안전모 **AE·ABE만 내전압성·내수성** 시험 / 시험항목: 내관통·충격흡수·내전압·내수·난연·턱끈풀림 (**내열성 없음**)",["q00650de6","q32eef6c7"]],
+["방진마스크: 분리식 **특급 99.95%**·1급 94%·2급 80% / **산소 18% 이상**에서만 사용",["qe5e10ec1","q671eb60e"]],
+["**공기정화식(방진·방독·전동식 PAPR) = 주변 공기를 걸러 쓰므로 산소결핍에 못 씀** / 공기공급식 = 송기마스크(호스로 외부 공기)·공기호흡기·자급식(휴대 공기통)",["qfcd1a7af","q70a96965","q53138317","qcea1ce52","q459dd324"]],
+["방독마스크 시험가스: **유기화합물용 = 시클로헥산** / 할로겐용 = 염소 / 황화수소용 = 황화수소 / 암모니아용 = 암모니아",["qeb1ab3d0"]],
+["절연장갑 색: **00 갈색** / 0 빨강 / 1 흰색 / 2 노랑 / 3 녹색 / 4 등색",["q706845fd"]],
+["절연화 내전압: **교류 14,000V에 1분, 충전전류 5mA 이하**",["q0277f8d9"]],
+["방열두건 차광도: #2~#3 고로·강판 가열로 / **#3~#5 전로·평로** / #6~#8 전기로",["q0945ae29"]],
+["표지 색: 빨강 금지·경고 / 노랑 경고 / **파랑 지시** / 녹색 안내 / 흰색·검정 보조 · 빨간 마름모+해골 = **급성독성물질 경고**",["q5d0bcf61","q3ef8f0a7"]]]}
+];
+const WNTAG={t1_heinrich:0,t1_acc:2,t1_stat:3,t1_check:5,t1_edu:7,t1_org:8,t1_human:9,t1_motive:10,t1_move:11,t1_ppe:12};
+function wnGroups(){const ever=Object.keys(S.st).filter(i=>BYID[i]&&S.st[i][1]>0),seen={};
+ const G=WN.map(w=>{const ids=[];w.p.forEach(p=>p[1].forEach(i=>{if(BYID[i]&&!seen[i]&&S.st[i]&&S.st[i][1]>0){seen[i]=1;ids.push(i)}}));return ids});
+ const extra={};ever.forEach(i=>{if(seen[i])return;const q=BYID[i],t=(q.t||[]).find(t=>t in WNTAG);const k=t?WNTAG[t]:"s"+q.s;(extra[k]=extra[k]||[]).push(i)});
+ return {G,extra,ever}}
+function wrongNote(onlyNow){const {G,extra,ever}=wnGroups(),now=i=>S.st[i]&&S.st[i][2]===0;
+ const qline=q=>`<div class="sub" style="margin:6px 0 2px;color:var(--tx)">${now(q.i)?"★ ":"✓ "}${esc(q.q.length>90?q.q.slice(0,90)+"…":q.q)}</div><div class="sub">정답 ${M[q.a]} <b>${esc(q.c[q.a])}</b>${S.st[q.i]?` · 틀린 횟수 ${S.st[q.i][1]}회`:""}</div>`;
+ let h=`<div class="row"><button class="btn sm" id="back">← 처음</button></div><h1>오답 핵심노트</h1><div class="sub">내가 틀린 문제 ${ever.length}개(지금도 오답 ${ever.filter(now).length}개)를 1과목 단원 순서대로 묶고, 꼭 외울 것만 한 줄씩 정리했습니다. <b>★</b> = 아직 오답, <b>✓</b> = 다시 풀어 맞힘.</div>
+ <label class="ck" style="margin:8px 0;display:inline-block"><input type="checkbox" id="wnnow" ${onlyNow?"checked":""}> 아직 틀린 것만 보기</label>`;
+ WN.forEach((w,k)=>{const ids=G[k].concat(extra[k]||[]),nw=ids.filter(now);if(!ids.length||onlyNow&&!nw.length)return;
+  const pts=w.p.filter(p=>p[1].some(i=>S.st[i]&&S.st[i][1]>0)&&(!onlyNow||p[1].some(now)));
+  h+=`<div class="card"><b>${k+1}. ${esc(w.c)}</b> <span class="sub">오답 ${ids.length} · 아직 ${nw.length}</span><div class="nt" style="margin-top:6px">${pts.map(p=>(p[1].some(now)?"★ ":"✓ ")+fmt(p[0])).join("\n")}</div>
+  <details><summary class="sub">내가 틀린 문제 ${ids.length}개 보기</summary>${ids.filter(i=>!onlyNow||now(i)).map(i=>qline(BYID[i])).join("")}</details>
+  <button class="btn p sm" data-wn="${k}" ${nw.length?"":"disabled"}>아직 틀린 ${nw.length}문제 풀기</button> <button class="btn sm" data-wa="${k}">이 단원 오답 전부 다시 풀기</button></div>`});
+ const rest=Object.keys(extra).filter(k=>isNaN(+k));
+ rest.forEach(k=>{const ids=extra[k],nw=ids.filter(now);if(onlyNow&&!nw.length)return;const s=+k.slice(1);
+  h+=`<div class="card"><b>${s}과목 ${esc(SUBS[s])}</b> <span class="sub">오답 ${ids.length} · 아직 ${nw.length}</span><details open><summary class="sub">틀린 문제</summary>${ids.filter(i=>!onlyNow||now(i)).map(i=>qline(BYID[i])+noteBox(BYID[i],false)).join("")}</details><button class="btn p sm" data-wx="${k}" ${nw.length?"":"disabled"}>아직 틀린 ${nw.length}문제 풀기</button></div>`});
+ if(!ever.length)h+=`<div class="card">아직 틀린 문제가 없습니다.</div>`;
+ app.innerHTML=h;$("back").onclick=home;$("wnnow").onchange=e=>wrongNote(e.target.checked);
+ const ids=k=>G[k].concat(extra[k]||[]);
+ app.querySelectorAll("[data-wn]").forEach(b=>b.onclick=()=>{const k=+b.dataset.wn;begin({title:"오답노트 · "+WN[k].c,ids:shuffle(ids(k).filter(now)),exam:false,wrong:true})});
+ app.querySelectorAll("[data-wa]").forEach(b=>b.onclick=()=>{const k=+b.dataset.wa;begin({title:"오답노트 · "+WN[k].c+" (전체)",ids:shuffle(ids(k)),exam:false,wrong:true})});
+ app.querySelectorAll("[data-wx]").forEach(b=>b.onclick=()=>{const k=b.dataset.wx;begin({title:"오답노트 · "+SUBS[+k.slice(1)],ids:shuffle(extra[k].filter(now)),exam:false,wrong:true})})}
 /* ---------- notes ---------- */
 function notes(s){let h=`<div class="row"><button class="btn sm" id="back">← 처음</button></div><h1>${s}과목 ${esc(SUBS[s])} · 핵심 암기노트</h1><input type="text" id="srch" placeholder="노트 안에서 검색 (예: 도수율, 보일링)"><div id="nl">`;
  const render=kw=>NOTES[s].filter(t=>!kw||(t.title+t.body).includes(kw)).map(t=>{const n=Q.filter(q=>q.t&&q.t.includes(t.id)).length,w=Q.filter(q=>q.t&&q.t.includes(t.id)&&S.st[q.i]&&S.st[q.i][2]===0).length;
