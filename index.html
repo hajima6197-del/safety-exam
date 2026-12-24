@@ -15,7 +15,7 @@ h1{font-size:21px;margin:6px 0 2px}h2{font-size:16px;margin:22px 0 8px}.sub{colo
 .btn:hover{border-color:var(--ac)}.btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.btn.sm{padding:4px 9px;font-size:13px}.btn[disabled]{opacity:.45;cursor:default}
 .bar{height:6px;background:var(--bd);border-radius:4px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--acb);color:var(--ac);margin:0 4px 4px 0}.chip.w{background:var(--wab);color:var(--wa)}.chip.n{background:var(--ngb);color:var(--ng)}
-.q{font-weight:600;white-space:pre-wrap;margin:8px 0}.fig{background:var(--bg);border-left:3px solid var(--ac);padding:8px 12px;font-size:14px;white-space:pre-wrap;margin:8px 0;border-radius:4px}
+.q{font-weight:600;white-space:pre-wrap;margin:8px 0}.fig{background:var(--bg);border-left:3px solid var(--ac);padding:8px 12px;font-size:14px;white-space:pre-wrap;margin:8px 0;border-radius:4px;overflow-x:auto}.fig .figt{border-collapse:collapse;white-space:normal;margin:2px 0}.fig .figt th,.fig .figt td{border:1px solid var(--bd);padding:4px 10px;text-align:left}.fig .figt th{background:var(--acb)}
 .fig img,.o img{max-width:100%;background:#fff;display:block;margin:4px 0}
 .o{display:block;width:100%;text-align:left;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:9px;padding:9px 12px;margin:6px 0;font:inherit;cursor:pointer}
 .o:hover{border-color:var(--ac)}.o.sel{border-color:var(--ac);background:var(--acb)}.o.ok{border-color:var(--ok);background:var(--okb)}.o.ng{border-color:var(--ng);background:var(--ngb)}
@@ -77,7 +77,7 @@ const pct=(a,b)=>b?Math.round(a/b*100):0;
 function qHTML(q,perm,sel,reveal,exam){
  let h=`<div class="row"><span class="chip">${esc(SH[q.s])}</span>${q.e.length>1?`<span class="chip w">${q.e.length}회 출제</span>`:""}${q.y<=2021?`<span class="chip w" title="법령·기준은 개정되었을 수 있음">${q.y}년 이전 기출</span>`:""}<span class="sp"></span><span class="sub">${esc(q.e.slice(0,4).map(x=>EXAMS[x]?EXAMS[x].name:x).join(" · "))}${q.e.length>4?" …":""}</span></div>`;
  h+=`<div class="q">${esc(q.q)}</div>`;
- if(q.g||q.fi&&q.fi.length)h+=`<div class="fig">${esc(q.g||"")}${(q.fi||[]).map(k=>`<img src="${IM[k]}">`).join("")}</div>`;
+ if(q.g||q.fi&&q.fi.length)h+=`<div class="fig">${figH(q.g)}${(q.fi||[]).map(k=>`<img src="${IM[k]}">`).join("")}</div>`;
  perm.forEach((oi,pos)=>{let cls="o";if(reveal){if(oi===q.a)cls+=" ok";else if(sel===oi)cls+=" ng"}else if(sel===oi)cls+=" sel";
   h+=`<button class="${cls}" data-p="${pos}" ${reveal?"disabled":""}>${M[pos]} ${esc(q.c[oi])}${q.ci&&q.ci[oi]>=0?`<img src="${IM[q.ci[oi]]}">`:""}</button>`});
  return h}
@@ -402,13 +402,13 @@ function result(ss,res){const ids=ss.ids;const wr=ids.filter(id=>ss.ans[id]!==BY
  h+=`<h2>오답 복습</h2>`+(wr.length?wr.map(id=>{const q=BYID[id],a=ss.ans[id];return `<div class="card">${qHTMLsimple(q,a)}${noteBox(q,false)}</div>`}).join(""):`<div class="card">전부 맞혔습니다! 🎉</div>`);
  app.innerHTML=h;window.scrollTo(0,0);
  $("hm").onclick=home;$("again").onclick=()=>begin({title:"이번 오답 재풀이",ids:shuffle(wr),exam:false});$("ms").onclick=()=>memSheet(wr)}
-function qHTMLsimple(q,a){return `<div class="row"><span class="chip">${esc(SH[q.s])}</span>${q.e.length>1?`<span class="chip w">${q.e.length}회 출제</span>`:""}</div><div class="q">${esc(q.q)}</div>${q.g||q.fi&&q.fi.length?`<div class="fig">${esc(q.g||"")}${(q.fi||[]).map(k=>`<img src="${IM[k]}">`).join("")}</div>`:""}
+function qHTMLsimple(q,a){return `<div class="row"><span class="chip">${esc(SH[q.s])}</span>${q.e.length>1?`<span class="chip w">${q.e.length}회 출제</span>`:""}</div><div class="q">${esc(q.q)}</div>${q.g||q.fi&&q.fi.length?`<div class="fig">${figH(q.g)}${(q.fi||[]).map(k=>`<img src="${IM[k]}">`).join("")}</div>`:""}
  ${q.c.map((c,i)=>`<div class="o ${i===q.a?"ok":i===a?"ng":""}" style="cursor:default">${M[i]} ${esc(c)}${q.ci&&q.ci[i]>=0?`<img src="${IM[q.ci[i]]}">`:""}${i===q.a?" ← 정답":i===a?" ← 내 답":""}</div>`).join("")}`}
 /* ---------- memorization sheet ---------- */
 function memSheet(ids){ids=Array.isArray(ids)?ids:wrongIds();let by={};ids.forEach(id=>{const q=BYID[id];(by[q.s]=by[q.s]||[]).push(q)});
  let h=`<div class="row"><button class="btn sm" id="back">← 처음</button></div><h1>오답 암기 시트</h1><div class="sub">틀린 문제의 정답과 핵심 포인트만 모았습니다. 외웠으면 '외웠음'을 눌러 오답에서 제거하세요.</div>`;
  for(const s of Object.keys(by).sort()){h+=`<h2>${s}과목 ${esc(SUBS[s])} (${by[s].length})</h2>`;
-  by[s].forEach(q=>{h+=`<div class="card" id="m${q.i}"><div class="q">${esc(q.q)}</div>${q.g?`<div class="fig">${esc(q.g)}</div>`:""}${(q.fi||[]).map(k=>`<img src="${IM[k]}" style="max-width:100%">`).join("")}<div class="o ok" style="cursor:default">정답 ${M[q.a]} ${esc(q.c[q.a])}${q.ci&&q.ci[q.a]>=0?`<img src="${IM[q.ci[q.a]]}">`:""}</div>
+  by[s].forEach(q=>{h+=`<div class="card" id="m${q.i}"><div class="q">${esc(q.q)}</div>${q.g?`<div class="fig">${figH(q.g)}</div>`:""}${(q.fi||[]).map(k=>`<img src="${IM[k]}" style="max-width:100%">`).join("")}<div class="o ok" style="cursor:default">정답 ${M[q.a]} ${esc(q.c[q.a])}${q.ci&&q.ci[q.a]>=0?`<img src="${IM[q.ci[q.a]]}">`:""}</div>
    <details><summary>다른 보기 확인</summary>${q.c.map((c,i)=>i===q.a?"":`<div class="sub">${M[i]} ${esc(c)}</div>`).join("")}</details>${noteBox(q,false)}${memoBox(q)}<button class="btn sm" data-ok="${q.i}">외웠음 (오답에서 제거)</button> ${S.st[q.i]?`<span class="sub">틀린 횟수 ${S.st[q.i][1]}회</span>`:""}</div>`})}
  if(!ids.length)h+=`<div class="card">오답이 없습니다.</div>`;
  app.innerHTML=h;$("back").onclick=home;bindMemo();
@@ -1215,6 +1215,9 @@ const KM={
 - 외적 원인: 경사·높이 증가, 진동·반복하중, 빗물·지하수 침투, 지진, 토사 중량 증가
 - 내적 원인: 절토 사면의 토질·암질, 성토 사면의 토질 구성, 토석 강도 저하`}
 ]};
+function figH(g){if(!g)return "";const L=g.split("\n");let h="",tb=null;
+ const fl=()=>{if(!tb)return;const hd=tb.length>1;h+='<table class="figt">'+tb.map((r,i)=>'<tr>'+r.map(c=>i===0&&hd?'<th>'+esc(c)+'</th>':'<td>'+esc(c)+'</td>').join("")+'</tr>').join("")+'</table>';tb=null};
+ L.forEach(l=>{if(/\s\|\s/.test(l)){(tb=tb||[]).push(l.replace(/^\s*\|/,"").replace(/\|\s*$/,"").split("|").map(x=>x.trim()));return}fl();h+='<div>'+esc(l)+'</div>'});fl();return h}
 function kmMd(b){const L=b.replace(/^\n/,"").split("\n");let h="",tb=null;const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
  const flush=()=>{if(tb){h+=`<table class="kmt">${tb.map((r,i)=>`<tr>${r.map(c=>i===0?`<th>${inl(c)}</th>`:`<td>${inl(c)}</td>`).join("")}</tr>`).join("")}</table>`;tb=null}};
  L.forEach(l=>{if(l.startsWith("|")){(tb=tb||[]).push(l.slice(1).split("|").map(x=>x.trim()));return}flush();
