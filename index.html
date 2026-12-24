@@ -307,7 +307,7 @@ function session(){if(!SS){home();return}clearInterval(timer);
  if(ex){h+=`<div class="dots">${SS.ids.map((d,k)=>`<span class="${SS.ans[d]!==undefined?"d":""} ${k===i?"c":""}" data-k="${k}">${k+1}</span>`).join("")}</div><div class="sub">푼 문제 ${Object.keys(SS.ans).length}/${SS.ids.length} · 번호를 누르면 이동 · 제출 전에는 정답이 표시되지 않습니다</div>`}
  else{h+=`<div class="dots">${SS.ids.map((d,k)=>{const a=SS.ans[d];return `<span class="${a===undefined?"":a===BYID[d].a?"k":"x"} ${k===i?"c":""}" data-k="${k}">${k+1}</span>`}).join("")}</div>`}
  app.innerHTML=h;window.scrollTo(0,0);bindBm(q);bindMemo();
- $("mid").onclick=midNote;$("quit").onclick=()=>{saveSS();home();toast("진행 상황이 저장되었습니다. 첫 화면의 '이어서 풀기'로 계속할 수 있어요.")};
+ $("mid").onclick=midNote;$("quit").onclick=()=>{let n=0;if(SS.exam){if(!SS.recd)SS.recd={};SS.ids.forEach(id=>{if(SS.ans[id]!==undefined&&!SS.recd[id]){SS.recd[id]=1;rec(id,SS.ans[id]===BYID[id].a,SS.ans[id]);n++}});if(n)save()}saveSS();home();toast(n?"고른 답 "+n+"개를 풀이 기록에 저장했습니다. 첫 화면의 '이어서 풀기'로 계속할 수 있어요.":"진행 상황이 저장되었습니다. 첫 화면의 '이어서 풀기'로 계속할 수 있어요.")};
  app.querySelectorAll(".o").forEach(b=>b.onclick=()=>pick(+b.dataset.p));
  app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{SS.idx=+b.dataset.k;saveSS();session()});
  const go=d=>{SS.idx=Math.max(0,Math.min(SS.ids.length-1,SS.idx+d));saveSS();session()};
