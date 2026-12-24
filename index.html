@@ -230,7 +230,10 @@ function home(){clearInterval(timer);
  let h=`<span id="homeview"></span><h1>산업안전기사 필기 기출 프로그램</h1><div id="sync" class="sub" style="margin:-4px 0 6px">${esc(SYNC)}</div>${authBtn()}<div class="sub">6과목 · 기출 ${Q.length.toLocaleString()}문제(중복 제거) · ${Object.keys(EXAMS).length}개 회차 · 푼 문제 ${dn.length} · 누적 정답률 ${pct(R,R+W)}%</div>`;
  if(SS)h+=`<div class="card"><b>진행 중인 시험·연습이 있습니다</b> <span class="sub">${esc(SS.title)} (${Object.keys(SS.ans).length}/${SS.ids.length})</span><br><button class="btn p" id="resume">이어서 풀기</button><button class="btn sm" id="dropss">버리기</button></div>`;
  h+=`<h2>시험 모드</h2><div class="grid"><div class="card"><b>6과목 전체 모의시험</b><div class="sub">과목당 20문제 × 6 = 120문제 · 180분 · 제출 후 채점<br>합격: 평균 60점 이상 + 과목별 40점 이상(과락 없음)</div><button class="btn p" id="full">시작</button> <button class="btn sm" id="fullnew">안 푼 문제 위주</button></div>
- <div class="card"><b>회차별 실전 풀이</b><div class="sub">실제 출제된 회차를 120문제 그대로</div><select id="exsel">${Object.keys(EXAMS).sort().reverse().map(k=>`<option value="${k}">${esc(EXAMS[k].name)} (${EXAMS[k].ids.length}문제)</option>`).join("")}</select><button class="btn p" id="exgo" style="margin-top:6px">시작</button></div></div>`;
+ <div class="card"><b>회차별 실전 풀이</b><div class="sub">실제 출제된 회차에서 풀 과목만 골라 묶어 풀기 (예: 이번 주 2과목, 다음 주 3과목)</div><select id="exsel"></select>
+ <div style="margin:6px 0 2px">${[1,2,3,4,5,6].map(s=>`<label class="ck"><input type="checkbox" data-exs="${s}" ${exSubs().includes(s)?"checked":""}> ${s}과목</label>`).join("")}<br><button class="btn sm" id="exall">전체 선택</button><button class="btn sm" id="exnone">선택 해제</button></div>
+ <select id="exmode" style="margin-top:4px"><option value="exam" ${exMode()==="exam"?"selected":""}>시험 모드 — 과목당 30분, 제출 후 채점</option><option value="prac" ${exMode()==="prac"?"selected":""}>연습 모드 — 한 문제씩 바로 채점</option></select>
+ <div class="sub" id="exinfo" style="margin-top:4px"></div><button class="btn p" id="exgo" style="margin-top:6px">시작</button></div></div>`;
  h+=`<h2>과목별 학습</h2><div class="grid">`;
  for(let s=1;s<=6;s++){const ids=Q.filter(q=>q.s===s),d=ids.filter(q=>S.st[q.i]),r=d.reduce((a,q)=>a+S.st[q.i][0],0),w=d.reduce((a,q)=>a+S.st[q.i][1],0),wc=ids.filter(q=>S.st[q.i]&&S.st[q.i][2]===0).length,rn=rdNo(s),R=rdStat(s),dr=R.done.size;
   h+=`<div class="card"><b>${s}과목 ${esc(SUBS[s])}</b>${rn>1?` <span class="chip">${rn}회독째</span>`:""}<div class="sub">${rn>1?`${ids.length}문제 · 이번 회독 푼 ${dr} · 이번 회독 정답률 ${pct(R.r,R.r+R.w)}% · 오답 ${wc}`:`${ids.length}문제 · 푼 ${d.length} · 정답률 ${pct(r,r+w)}% · 오답 ${wc}`}</div><div class="bar"><i style="width:${pct(dr,ids.length)}%"></i></div>
@@ -248,7 +251,16 @@ function home(){clearInterval(timer);
  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
  on("resume",()=>session());on("dropss",()=>{SS=null;saveSS();home()});
  on("full",()=>startFull(false));on("fullnew",()=>startFull(true));
- on("exgo",()=>{const k=$("exsel").value;begin({title:EXAMS[k].name+" 실전",ids:EXAMS[k].ids.slice(),exam:true,limit:180*60})});
+ {const subs=()=>[...app.querySelectorAll("[data-exs]")].filter(x=>x.checked).map(x=>+x.dataset.exs),keys=Object.keys(EXAMS).sort().reverse(),sel=$("exsel"),prev=localStorage.getItem("sanan-exk");
+ const pick=(k,ss)=>EXAMS[k].ids.filter(i=>BYID[i]&&ss.includes(BYID[i].s));
+ const refresh=()=>{const ss=subs(),cur=sel.value||prev||keys[0];try{localStorage.setItem("sanan-exsub",JSON.stringify(ss));localStorage.setItem("sanan-exmode",$("exmode").value)}catch(e){}
+  sel.innerHTML=keys.map(k=>{const ids=pick(k,ss),d=ids.filter(i=>S.st[i]).length;return `<option value="${k}" ${k===cur?"selected":""}>${esc(EXAMS[k].name)} (${ids.length}문제${ids.length?` · 푼 ${d}${d>=ids.length?" ✓":""}`:""})</option>`}).join("");
+  const n=sel.value?pick(sel.value,ss).length:0;$("exinfo").textContent=ss.length?`선택: ${ss.join("·")}과목 · ${n}문제${$("exmode").value==="exam"?` · 제한시간 ${ss.length*30}분`:""}`:"풀 과목을 하나 이상 고르세요.";$("exgo").disabled=!n};
+ app.querySelectorAll("[data-exs]").forEach(x=>x.onchange=refresh);$("exmode").onchange=refresh;sel.onchange=()=>{try{localStorage.setItem("sanan-exk",sel.value)}catch(e){}refresh()};
+ $("exall").onclick=()=>{app.querySelectorAll("[data-exs]").forEach(x=>x.checked=true);refresh()};$("exnone").onclick=()=>{app.querySelectorAll("[data-exs]").forEach(x=>x.checked=false);refresh()};
+ refresh();
+ on("exgo",()=>{const k=sel.value,ss=subs(),ids=pick(k,ss);if(!ids.length){toast("풀 과목을 고르세요.");return}const ex=$("exmode").value==="exam",lab=ss.length===6?"전 과목":ss.join("·")+"과목";
+  begin({title:EXAMS[k].name+" 실전 · "+lab,ids,exam:ex,limit:ex?ss.length*30*60:0})})}
  app.querySelectorAll("[data-rnd]").forEach(b=>b.onclick=()=>{const sb=+b.dataset.rnd,rn=rdNo(sb),n=Q.filter(q=>q.s===sb).length;ask(sb+"과목 "+(rn+1)+"회독을 시작합니다. 지금까지의 풀이 기록·오답노트·통계는 그대로 남고, '안 푼 문제 이어풀기'가 "+n+"문제를 처음부터 다시 냅니다.",()=>{S.rd=S.rd||{};(S.rd[sb]=S.rd[sb]||[]).push(Date.now());save();home();toast(sb+"과목 "+(rn+1)+"회독을 시작했습니다.")},(rn+1)+"회독 시작")});
  app.querySelectorAll("[data-cont]").forEach(b=>b.onclick=()=>{const sb=+b.dataset.cont,dn=rdStat(sb).done,rn=rdNo(sb),ids=shuffle(Q.filter(q=>q.s===sb&&!dn.has(q.i)).map(q=>q.i));if(!ids.length){toast("이번 회독에서 모든 문제를 풀었습니다. 과목 카드의 '"+(rn+1)+"회독 시작'을 누르세요.");return}begin({title:sb+"과목 "+(rn>1?rn+"회독 ":"")+"이어풀기(안 푼 문제)",ids,exam:false})});
  app.querySelectorAll("[data-prac]").forEach(b=>b.onclick=()=>setup(+b.dataset.prac));
@@ -259,6 +271,8 @@ function home(){clearInterval(timer);
  on("freq",()=>setup(0,{freq:true}));on("stat",stats);on("weak",()=>weak())}
 /* ---------- start sessions ---------- */
 function pickSub(s,n,preferNew){let p=Q.filter(q=>q.s===s);p=shuffle(p);if(preferNew){const dn=rdStat(s).done;p.sort((a,b)=>(dn.has(a.i)?1:0)-(dn.has(b.i)?1:0))}return p.slice(0,n).map(q=>q.i)}
+function exSubs(){try{const a=JSON.parse(localStorage.getItem("sanan-exsub"));if(Array.isArray(a))return a}catch(e){}return [1,2,3,4,5,6]}
+function exMode(){return localStorage.getItem("sanan-exmode")==="prac"?"prac":"exam"}
 function startFull(nw){let ids=[];for(let s=1;s<=6;s++)ids=ids.concat(pickSub(s,20,nw));begin({title:"6과목 전체 모의시험",ids,exam:true,limit:180*60})}
 function startSub(s){begin({title:s+"과목 모의시험 · "+SUBS[s],ids:pickSub(s,20,false),exam:true,limit:30*60})}
 function begin(o){if(!o.ids.length){toast("해당하는 문제가 없습니다.");return}
