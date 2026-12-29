@@ -15,7 +15,7 @@ h1{font-size:21px;margin:6px 0 2px}h2{font-size:16px;margin:22px 0 8px}.sub{colo
 .btn:hover{border-color:var(--ac)}.btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.btn.sm{padding:4px 9px;font-size:13px}.btn[disabled]{opacity:.45;cursor:default}
 .bar{height:6px;background:var(--bd);border-radius:4px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--acb);color:var(--ac);margin:0 4px 4px 0}.chip.w{background:var(--wab);color:var(--wa)}.chip.n{background:var(--ngb);color:var(--ng)}
-.q{font-weight:600;white-space:pre-wrap;margin:8px 0}.fig{background:var(--bg);border-left:3px solid var(--ac);padding:8px 12px;font-size:14px;white-space:pre-wrap;margin:8px 0;border-radius:4px;overflow-x:auto}.fig .figt{border-collapse:collapse;white-space:normal;margin:2px 0}.fig .figt th,.fig .figt td{border:1px solid var(--bd);padding:4px 10px;text-align:left}.fig .figt th{background:var(--acb)}
+.q{font-weight:600;white-space:pre-wrap;margin:8px 0}sup{font-size:.72em;line-height:0}.fig{background:var(--bg);border-left:3px solid var(--ac);padding:8px 12px;font-size:14px;white-space:pre-wrap;margin:8px 0;border-radius:4px;overflow-x:auto}.fig .figt{border-collapse:collapse;white-space:normal;margin:2px 0}.fig .figt th,.fig .figt td{border:1px solid var(--bd);padding:4px 10px;text-align:left}.fig .figt th{background:var(--acb)}
 .fig img,.o img{max-width:100%;background:#fff;display:block;margin:4px 0}
 .o{display:block;width:100%;text-align:left;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:9px;padding:9px 12px;margin:6px 0;font:inherit;cursor:pointer}
 .o:hover{border-color:var(--ac)}.o.sel{border-color:var(--ac);background:var(--acb)}.o.ok{border-color:var(--ok);background:var(--okb)}.o.ng{border-color:var(--ng);background:var(--ngb)}
@@ -1215,6 +1215,17 @@ const KM={
 - 외적 원인: 경사·높이 증가, 진동·반복하중, 빗물·지하수 침투, 지진, 토사 중량 증가
 - 내적 원인: 절토 사면의 토질·암질, 성토 사면의 토질 구성, 토석 강도 저하`}
 ]};
+/* a^b, a^(...) 를 화면에서 위첨자로 */
+function supify(root){if(!root||!root.ownerDocument&&root!==document)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];
+ while(w.nextNode()){const n=w.currentNode,p=n.parentElement;if(n.nodeValue.includes("^")&&p&&!p.closest("textarea,input,script,style,sup"))ns.push(n)}
+ ns.forEach(n=>{const t=n.nodeValue,fr=document.createDocumentFragment();let i=0,last=0;
+  while((i=t.indexOf("^",i))>=0){let j=i+1,e;
+   if(t[j]==="("){let d=0,k=j;for(;k<t.length;k++){if(t[k]==="(")d++;else if(t[k]===")"&&!--d)break}if(k>=t.length){i++;continue}e=t.slice(j+1,k);j=k+1}
+   else{const m=/^[−-]?[0-9A-Za-zλτ.]+/.exec(t.slice(j));if(!m){i++;continue}e=m[0];j+=e.length}
+   fr.append(t.slice(last,i));const su=document.createElement("sup");su.textContent=e;fr.append(su);last=i=j}
+  if(last){fr.append(t.slice(last));n.replaceWith(fr)}})}
+(function(){const go=()=>{supify(document.body);new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(x=>{if(x.nodeType===1)supify(x);else if(x.nodeType===3&&x.parentElement)supify(x.parentElement)}))).observe(document.body,{childList:true,subtree:true})};
+ if(document.body)go();else document.addEventListener("DOMContentLoaded",go)})();
 function figH(g){if(!g)return "";const L=g.split("\n");let h="",tb=null;
  const fl=()=>{if(!tb)return;const hd=tb.length>1;h+='<table class="figt">'+tb.map((r,i)=>'<tr>'+r.map(c=>i===0&&hd?'<th>'+esc(c)+'</th>':'<td>'+esc(c)+'</td>').join("")+'</tr>').join("")+'</table>';tb=null};
  L.forEach(l=>{if(/\s\|\s/.test(l)){(tb=tb||[]).push(l.replace(/^\s*\|/,"").replace(/\|\s*$/,"").split("|").map(x=>x.trim()));return}fl();h+='<div>'+esc(l)+'</div>'});fl();return h}
